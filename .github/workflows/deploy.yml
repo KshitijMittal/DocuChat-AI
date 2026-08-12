@@ -1,44 +1,37 @@
-name: Deploy to Streamlit Cloud
+name: CI — Phase 1 Quality Checks
 
 on:
   push:
     branches:
       - main
-      - develop
+  pull_request:
+    branches:
+      - main
 
 jobs:
-  deploy:
+  lint-and-typecheck:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v3
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Check for uncommitted changes
-        run: |
-          if [[ -n $(git status -s) ]]; then
-            echo "Warning: Uncommitted changes detected"
-          fi
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
 
-      - name: Run tests (optional)
+      - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          # Add your tests here
+          pip install flake8 mypy types-requests
 
-      - name: Deploy to Streamlit Cloud
-        uses: streamlit/streamlit-app-action@v0.0.2
-        with:
-          streamlit_token: ${{ secrets.STREAMLIT_TOKEN }}
+      - name: Lint with flake8
+        run: |
+          flake8 rag/ --count --show-source --statistics
 
-  notify:
-    needs: deploy
-    runs-on: ubuntu-latest
-    if: always()
-    steps:
-      - name: Send notification
-        uses: 8398a7/action-slack@v3
-        with:
-          status: ${{ job.status }}
-          text: "RAG Chatbot deployment ${{ job.status }}"
-          webhook_url: ${{ secrets.SLACK_WEBHOOK }}
-        if: always()
+      - name: Type check with mypy
+        run: |
+          mypy rag/ --ignore-missing-imports
