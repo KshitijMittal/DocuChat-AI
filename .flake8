@@ -1,0 +1,13 @@
+[flake8]
+max-line-length = 100
+exclude =
+    .venv,
+    __pycache__,
+    .git,
+    .pytest_cache,
+    .chainlit,
+    docs
+per-file-ignores =
+    __init__.py:F401
+    app.py:E501
+max-complexity = 15
