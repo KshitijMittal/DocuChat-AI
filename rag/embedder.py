@@ -164,4 +164,13 @@ class GeminiEmbedder:
             contents=texts,
             config=types.EmbedContentConfig(output_dimensionality=OUTPUT_DIMENSIONS),
         )
-        return [e.values for e in result.embeddings]
+        embeddings = result.embeddings
+        if embeddings is None:
+            raise RuntimeError("Embedding API returned no embeddings.")
+
+        vectors: List[List[float]] = []
+        for embedding in embeddings:
+            if embedding.values is None:
+                raise RuntimeError("Embedding API returned empty values.")
+            vectors.append(embedding.values)
+        return vectors
