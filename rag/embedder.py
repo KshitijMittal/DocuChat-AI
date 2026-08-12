@@ -144,7 +144,7 @@ class GeminiEmbedder:
 
     # ── Internal helpers ────────────────────────
 
-    @retry(**_RETRY_ARGS)
+    @retry(**_RETRY_ARGS)  # type: ignore[call-overload]
     def _embed_batch(self, texts: List[str]) -> List[List[float]]:
         """
         Send a single batch of texts to the Gemini embedding API.
