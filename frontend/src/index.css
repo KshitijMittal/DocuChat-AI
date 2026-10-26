@@ -1,0 +1,204 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light dark;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: Inter, "Segoe UI", "Helvetica Neue", sans-serif;
+  background-color: #f8fafc;
+  color: #0f172a;
+}
+
+html.dark body {
+  background-color: #0b1120;
+  color: #e2e8f0;
+}
+
+#root {
+  display: flex;
+  flex-direction: column;
+}
+
+@keyframes blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .caret-blink {
+    animation: blink 1s step-start infinite;
+  }
+}
+
+/* Smooth modal entrance */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes popIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.18s ease-out;
+}
+
+.animate-pop-in {
+  animation: popIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Verified status glow */
+@keyframes glowPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.5);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(34, 197, 94, 0);
+  }
+}
+
+.animate-glow {
+  animation: glowPulse 1.6s ease-in-out infinite;
+}
+
+/* Thin scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.4);
+  border-radius: 8px;
+}
+
+/* ---- Authored-answer markdown ---- */
+.markdown {
+  font-size: 0.95rem;
+  line-height: 1.65;
+}
+.markdown > :first-child {
+  margin-top: 0;
+}
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+.markdown h1 {
+  font-size: 1.4rem;
+  font-weight: 700;
+  margin: 0.7em 0 0.35em;
+}
+.markdown h2 {
+  font-size: 1.2rem;
+  font-weight: 700;
+  margin: 0.7em 0 0.35em;
+}
+.markdown h3 {
+  font-size: 1.05rem;
+  font-weight: 600;
+  margin: 0.6em 0 0.3em;
+}
+.markdown p {
+  margin: 0.45em 0;
+}
+.markdown ul {
+  list-style: disc;
+  padding-left: 1.5em;
+  margin: 0.45em 0;
+}
+.markdown ol {
+  list-style: decimal;
+  padding-left: 1.5em;
+  margin: 0.45em 0;
+}
+.markdown li {
+  margin: 0.2em 0;
+}
+.markdown code {
+  background: rgba(148, 163, 184, 0.22);
+  padding: 0.1em 0.32em;
+  border-radius: 4px;
+  font-size: 0.85em;
+}
+.markdown pre {
+  background: rgba(148, 163, 184, 0.15);
+  padding: 0.8em;
+  border-radius: 8px;
+  overflow-x: auto;
+  margin: 0.5em 0;
+}
+.markdown pre code {
+  background: transparent;
+  padding: 0;
+}
+.markdown blockquote {
+  border-left: 3px solid #94a3b8;
+  padding-left: 0.8em;
+  color: #64748b;
+  margin: 0.5em 0;
+}
+.markdown table {
+  border-collapse: collapse;
+  margin: 0.5em 0;
+  width: 100%;
+}
+.markdown th,
+.markdown td {
+  border: 1px solid #cbd5e1;
+  padding: 0.3em 0.55em;
+  text-align: left;
+}
+.markdown a {
+  color: #2563eb;
+  text-decoration: underline;
+}
+.dark .markdown {
+  color: #e2e8f0;
+}
+.dark .markdown th,
+.dark .markdown td {
+  border-color: #334155;
+}
+.dark .markdown a {
+  color: #60a5fa;
+}
+
+/* Citation markers [1], [2] ... rendered smaller than body text */
+.cite {
+  font-size: 0.62em;
+  font-weight: 700;
+  vertical-align: super;
+  color: #2563eb;
+  margin-left: 1px;
+  line-height: 0;
+}
+.dark .cite {
+  color: #60a5fa;
+}
