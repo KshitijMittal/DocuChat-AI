@@ -226,7 +226,7 @@ class TestGenerator(unittest.TestCase):
         self.assertIn("X is something important.", prompt)
         self.assertIn("Hello", prompt)
         self.assertIn("Hi!", prompt)
-        self.assertIn("[Source 1]", prompt)
+        self.assertIn("[1]", prompt)
         self.assertIn("You are a helpful research assistant", prompt)
 
     def test_build_prompt_no_chunks(self) -> None:
