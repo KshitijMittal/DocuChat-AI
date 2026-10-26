@@ -70,3 +70,7 @@ htmlcov/
 # OS
 Thumbs.db
 .DS_Store
+
+# Node.js / TypeScript build artifacts
+node_modules/
+*.tsbuildinfo
