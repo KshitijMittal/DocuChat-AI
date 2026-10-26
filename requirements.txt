@@ -2,9 +2,13 @@
 # Pinned to minimum compatible versions
 
 # === Core Framework ===
-chainlit>=2.0.0,<3.0.0
-supabase>=2.6.0
+fastapi>=0.110.0
+uvicorn[standard]>=0.27.0
+python-multipart>=0.0.9
 pydantic>=2.0.0
+
+# === Supabase / Auth ===
+supabase>=2.6.0
 
 # === PDF Processing ===
 pymupdf>=1.24.0
