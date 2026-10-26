@@ -1,0 +1,27 @@
+version: "3.8"
+
+# Local parity with the Hugging Face Space deployment.
+# A single container runs the FastAPI backend, which also serves the compiled
+# React SPA from / (port 8000). The heartbeat is an external ping (see
+# heartbeat/pulse.py or a GitHub Action) hitting /health.
+
+services:
+  docuchat:
+    build: .
+    container_name: docuchat
+    ports:
+      - "8000:8000"
+    environment:
+      - GOOGLE_API_KEY=${GOOGLE_API_KEY}
+      - SUPABASE_URL=${SUPABASE_URL}
+      - SUPABASE_SERVICE_KEY=${SUPABASE_SERVICE_KEY}
+      - SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.6-flash}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:5173}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s

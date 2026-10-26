@@ -1,4 +1,4 @@
-name: CI — Phase 1 Quality Checks
+name: CI - Lint, Type Check & Build
 
 on:
   push:
@@ -9,29 +9,37 @@ on:
       - main
 
 jobs:
-  lint-and-typecheck:
+  backend:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
           cache: "pip"
-
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
           pip install flake8==7.3.0 mypy==2.3.0 types-requests==2.33.0.20260712
-
       - name: Lint with flake8
-        run: |
-          flake8 rag/ --count --show-source --statistics
-
+        run: flake8 api/ rag/ db/ --count --show-source --statistics
       - name: Type check with mypy
-        run: |
-          mypy rag/ --ignore-missing-imports
+        run: mypy api/ rag/ db/ --ignore-missing-imports
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        run: npm install
+      - name: Build (tsc + vite)
+        run: npm run build

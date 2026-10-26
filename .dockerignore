@@ -1,0 +1,65 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+*.egg
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+
+# Node / frontend build artifacts (rebuilt inside the Docker frontend stage)
+frontend/node_modules/
+frontend/dist/
+
+# Environment & secrets
+.env
+.env.local
+secrets.toml
+*.pem
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Caches
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Git
+.git/
+.gitignore
+.gitattributes
+.github/
+
+# Local-only docs & notes
+docs/
+*.md
+!README.md
+
+# Temporary
+*.log
+*.tmp
+.temp/
+.parts/
+
+# Local venvs / test venvs
+test_venv/
+.pytest_cache/
+
+# Legacy Chainlit artifacts (no longer used)
+.chainlit/
+public/
+chainlit.md
+chainlit.config.toml
+app.py
+run.ps1
+heartbeat/supervisord.conf
