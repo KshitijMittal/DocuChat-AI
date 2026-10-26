@@ -1,0 +1,82 @@
+# Technical Requirements Document (TRD) - DocuChat-AI
+
+## 1. System Architecture
+DocuChat-AI is a modular, asynchronous RAG web application. It separates a
+**React single-page frontend** from a **FastAPI (Python) backend service layer**
+that wraps the existing RAG engine. This replaces the previous Chainlit bundle,
+giving full control over the UI while reusing the proven retrieval/generation
+logic already implemented in `rag/` and `db/`.
+
+### 1.1 Core Tech Stack
+- **Frontend**: React 18 + TypeScript, built with Vite; styled with Tailwind CSS (+ shadcn/ui primitives).
+- **Backend**: FastAPI (Python 3.11) — exposes REST + SSE; wraps `rag/` (embedder, retriever, generator, chunker) and `db/` (Supabase CRUD).
+- **LLM/Embeddings**: Google Gemini API (`gemini-3.6-flash` chat, `gemini-embedding-001` embeddings; model overridable via `GEMINI_MODEL` env). BYOK supported.
+- **Database**: Supabase (PostgreSQL + pgvector) with Row-Level Security.
+- **Processing**: PyMuPDF (text extraction) + LangChain text splitters (parent-child chunking).
+- **Streaming**: Server-Sent Events (SSE) over HTTP for token streaming and live ingestion progress.
+- **Deployment**: Single Docker container on Hugging Face Spaces (free tier), serving the built SPA *and* the API on one port.
+
+### 1.2 Request Flow
+```
+React SPA ──HTTPS──> FastAPI (/api/*)
+                     ├── Auth: Supabase JWT in `Authorization: Bearer`
+                     ├── /auth/login, /auth/signup
+                     ├── /documents/upload   (PDF → chunks → embeddings → pgvector)
+                     ├── /api/chat  (SSE: retrieve → stream → cite)
+                     ├── /conversations/*    (CRUD + rename/pin)
+                     ├── /profile (BYOK), /usage (TPM/RPM/RPD)
+                     └── /health             (heartbeat target)
+```
+
+## 2. RAG Pipeline & Data Strategy
+
+### 2.1 Processing (Asynchronous)
+- **Text Extraction**: `fitz` (PyMuPDF) for high-performance PDF parsing.
+- **Chunking Logic**: Parent-Child strategy.
+  - **Child Chunks**: ~256 tokens, embedded and searched for precise semantic match.
+  - **Parent Reference**: ~512 tokens, sent to the LLM as broader context.
+  - Together they solve the precision-vs-context trade-off.
+
+### 2.2 Hybrid Search (Reciprocal Rank Fusion - RRF)
+To ensure maximum accuracy, the system executes two parallel queries:
+1. **Vector Search**: Semantic similarity using `pgvector`.
+2. **Keyword Search**: Exact match via PostgreSQL Full-Text Search.
+- **RRF Integration**: Results are combined using Reciprocal Rank Fusion to produce a weighted, final ranking without manual parameter tuning.
+
+## 3. Infrastructure & Deployment
+
+### 3.1 Docker Strategy
+- **Single container**: FastAPI serves the compiled React `dist/` as static files on the same port as the API. Multi-stage build (Node builds the frontend; Python runs the backend).
+- **Result**: Optimized cold-start times on Hugging Face Spaces.
+
+### 3.2 Hosting & Sustainability
+- **Hugging Face Spaces**: Primary hosting environment (free tier).
+- **Heartbeat Mechanism**: An external cron (GitHub Action / UptimeRobot) pings `/health` every few minutes. This keeps **both** the HF web service awake *and* (by also touching Supabase) prevents Supabase free-tier DB hibernation. Cold starts are effectively eliminated.
+- **Cold-Start Mitigation**: Lazy client initialization; client-side SSE auto-reconnect.
+
+## 4. Security & Privacy
+
+### 4.1 Authentication
+- Supabase Auth (email/password) via FastAPI `/auth/login` + first-use auto-signup (mirrors prior behavior).
+- Supabase returns a JWT + refresh token. The React app stores the JWT in memory and sends it as `Authorization: Bearer`; the refresh token lives in an httpOnly cookie.
+- FastAPI verifies the JWT (via Supabase) before every tenant-scoped call, then constructs an anon Supabase client authenticated with the user's session so RLS enforces `auth.uid()` isolation.
+
+### 4.2 Multi-Tenancy
+- Row-Level Security (RLS) policies enforce user-scoped data access (unchanged from prior design).
+- Documents, chunks, conversations, and messages are isolated per `user_id`.
+- BYOK key resolved per request from `profiles.custom_gemini_key`, falling back to the owner `GOOGLE_API_KEY`.
+
+### 4.3 BYOK (Bring Your Own Key)
+- Users may supply their own Gemini API key via the Settings panel (React).
+- Keys stored in Supabase `profiles.custom_gemini_key`.
+- Falls back to owner's key when user key absent.
+
+## 5. Performance Constraints
+- **Embedding Batches**: 5 chunks/batch with 500ms delay (rate-limit avoidance).
+- **Retry Strategy**: Exponential backoff up to 5 attempts for transient API failures.
+- **Context Window**: Last 6 conversation messages included for follow-up awareness.
+
+## 6. Monitoring & Observability
+- Structured logging via Python `logging` module.
+- Health-check endpoint `/health` for the heartbeat pinger.
+- Errors surfaced as SSE `event: error` frames to the client, which renders an error card. No Chainlit dependency.
