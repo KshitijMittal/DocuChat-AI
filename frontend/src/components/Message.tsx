@@ -1,7 +1,6 @@
 import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import rehypeRaw from "rehype-raw";
 import type { ChatMessage, Source } from "../lib/types";
 import IngestionStepper from "./IngestionStepper";
 
@@ -66,10 +65,7 @@ export default function Message({ message, onSourceClick }: Props) {
         {message.content && (
           <div className="rounded-card bg-surface px-4 py-2 text-ink shadow-sm dark:bg-slate-900 dark:text-slate-100">
             <div className="markdown">
-              <ReactMarkdown
-                remarkPlugins={[remarkGfm]}
-                rehypePlugins={[rehypeRaw]}
-              >
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>
                 {preProcess(message.content)}
               </ReactMarkdown>
             </div>
