@@ -7,7 +7,6 @@ import logging
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 
-from api.schemas import LoginRequest  # noqa: F401 (kept for parity)
 from api.security import require_auth
 from api.services import rag
 from api.sse import sse

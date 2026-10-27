@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Optional
 
 from pydantic import BaseModel
 
@@ -46,20 +46,3 @@ class ConversationRename(BaseModel):
 class ProfileUpdate(BaseModel):
     custom_gemini_key: Optional[str] = None
     name: Optional[str] = None
-
-
-class UsageResponse(BaseModel):
-    tpm: float
-    rpm: float
-    rpd: float
-    tpm_limit: float
-    rpm_limit: float
-    rpd_limit: float
-
-
-class SourceItem(BaseModel):
-    index: int
-    filename: str
-    page_num: Any
-    score: float
-    content: str
