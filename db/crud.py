@@ -12,7 +12,6 @@ NOT NULL foreign key.
 
 from __future__ import annotations
 
-import json
 from typing import List, Optional, cast
 
 from db.database import get_admin_supabase, get_user_supabase
@@ -28,6 +27,7 @@ def create_document(
     filename: str,
     total_pages: int,
     total_chunks: int,
+    storage_path: Optional[str] = None,
 ) -> dict:
     """Create a document record owned by *user_id*."""
     supabase = get_user_supabase()
@@ -37,6 +37,7 @@ def create_document(
             {
                 "user_id": user_id,
                 "filename": filename,
+                "storage_path": storage_path,
                 "total_pages": total_pages,
                 "total_chunks": total_chunks,
                 "status": "ready",
@@ -185,13 +186,13 @@ def save_message(
 ) -> dict:
     """Persist a message. RLS scopes the conversation to its owner."""
     supabase = get_user_supabase()
-    record = {
+    record: dict[str, object] = {
         "conversation_id": conversation_id,
         "role": role,
         "content": content,
     }
     if sources:
-        record["sources"] = json.dumps(sources)
+        record["sources"] = sources
     result = supabase.table("messages").insert(record).execute()
     return cast(dict, result.data[0])
 
@@ -217,7 +218,7 @@ def get_messages(conversation_id: str) -> List[dict]:
     supabase = get_user_supabase()
     result = (
         supabase.table("messages")
-        .select("role, content")
+        .select("role, content, sources")
         .eq("conversation_id", conversation_id)
         .order("created_at", desc=False)
         .execute()

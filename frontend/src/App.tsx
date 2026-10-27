@@ -220,7 +220,9 @@ export default function App() {
         const mapped: ChatMessage[] = msgs.map((m) => ({
           id: crypto.randomUUID(),
           role: m.role === "assistant" ? "assistant" : "user",
-          content: m.content
+          content: m.content,
+          // Older rows stored sources as a JSON string — only accept arrays.
+          sources: Array.isArray(m.sources) ? m.sources : undefined
         }));
         setMessagesByConv((prev) => ({ ...prev, [activeId]: mapped }));
       })

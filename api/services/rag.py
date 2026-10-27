@@ -45,12 +45,12 @@ def resolve_api_key(user_id: str) -> str:
     return owner
 
 
-def _extract(pdf_bytes: bytes):
+def _extract(pdf_bytes: bytes) -> tuple[int, str]:
     doc = fitz.open(stream=pdf_bytes, filetype="pdf")
     page_count = doc.page_count
     full_text = ""
-    for i, page in enumerate(doc, start=1):
-        full_text += f"\n--- PAGE {i} ---\n{page.get_text()}"
+    for i in range(1, page_count + 1):
+        full_text += f"\n--- PAGE {i} ---\n{doc[i - 1].get_text()}"
     return page_count, full_text
 
 
@@ -71,7 +71,7 @@ async def ingest_stream(user: dict, filename: str, pdf_bytes: bytes):
     chunks = await asyncio.to_thread(embedder.embed_chunks, chunks)
     yield {"type": "progress", "step": 2}
 
-    storage_path = f"{user_id}/{filename}"
+    storage_path: str | None = f"{user_id}/{filename}"
     try:
         supabase = database.get_user_supabase()
         await asyncio.to_thread(
@@ -82,9 +82,11 @@ async def ingest_stream(user: dict, filename: str, pdf_bytes: bytes):
         )
     except Exception as exc:
         logger.info("Storage upload skipped [%s]: %s", type(exc).__name__, exc)
+        storage_path = None  # never record a path that was not written
 
     doc_record = await asyncio.to_thread(
-        crud.create_document, user_id, filename, page_count, chunk_count
+        crud.create_document, user_id, filename, page_count, chunk_count,
+        storage_path,
     )
     doc_id = doc_record["id"]
     await asyncio.to_thread(crud.store_chunks, chunks, doc_id)
@@ -141,6 +143,11 @@ async def stream_chat(
         return
 
     doc_ids = conv.get("document_ids") or []
+    if not doc_ids:
+        # Unscoped conversation: search the user's whole library.
+        docs = await asyncio.to_thread(crud.get_documents, user_id)
+        doc_ids = [d["id"] for d in docs]
+
     api_key = await asyncio.to_thread(resolve_api_key, user_id)
     embedder = GeminiEmbedder(api_key=api_key)
     generator = GeminiGenerator(api_key=api_key)
