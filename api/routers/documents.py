@@ -1,7 +1,8 @@
-"""Document upload endpoint (SSE progress)."""
+"""Document listing and deletion (upload lives in ``upload_document``)."""
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -10,6 +11,7 @@ from fastapi.responses import StreamingResponse
 from api.security import require_auth
 from api.services import rag
 from api.sse import sse
+from db import crud, database
 
 logger = logging.getLogger("docuchat.documents")
 
@@ -39,3 +41,38 @@ async def upload_document(
             yield sse({"type": "error", "message": f"Processing failed: {exc}"})
 
     return StreamingResponse(event_gen(), media_type="text/event-stream")
+
+
+@router.get("/documents")
+async def list_documents(user: dict = Depends(require_auth)):
+    return await asyncio.to_thread(crud.get_documents, user["user_id"])
+
+
+@router.delete("/documents/{document_id}")
+async def delete_document(
+    document_id: str,
+    user: dict = Depends(require_auth),
+):
+    # Listing the caller's own documents doubles as the ownership check (RLS
+    # guards the write too) and gives us the storage path to clean up.
+    docs = await asyncio.to_thread(crud.get_documents, user["user_id"])
+    doc = next((d for d in docs if d["id"] == document_id), None)
+    if doc is None:
+        raise HTTPException(
+            status_code=404, detail="Document not found or access denied."
+        )
+
+    await asyncio.to_thread(crud.delete_document, document_id)
+
+    storage_path = doc.get("storage_path")
+    if storage_path:
+        try:
+            supabase = database.get_user_supabase()
+            await asyncio.to_thread(
+                supabase.storage.from_("documents").remove, [storage_path]
+            )
+        except Exception as exc:
+            # The row is already gone; a stray object is cheaper than a 500.
+            logger.info("Storage cleanup skipped [%s]: %s", type(exc).__name__, exc)
+
+    return {"ok": True}
