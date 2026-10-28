@@ -13,13 +13,53 @@ function formatScore(score: number): string {
   return score.toFixed(2);
 }
 
-// Turn inline [1], [2] … markers into small superscript spans so they read as
-// footnotes rather than body text. Also drop the commas some models place
-// between adjacent citation markers (e.g. "[1], [2]" → "[1] [2]").
+interface HastNode {
+  type: string;
+  value?: string;
+  tagName?: string;
+  properties?: Record<string, unknown>;
+  children?: HastNode[];
+}
+
+// Turn inline [1], [2] … markers into <sup class="cite"> nodes so they read as
+// footnotes. Done as a tree transform (not raw HTML) so model output can never
+// inject markup.
+function rehypeCitations() {
+  const split = (value: string): HastNode[] => {
+    const out: HastNode[] = [];
+    let last = 0;
+    for (const match of value.matchAll(/\[(\d+)\]/g)) {
+      const at = match.index ?? 0;
+      if (at > last) out.push({ type: "text", value: value.slice(last, at) });
+      out.push({
+        type: "element",
+        tagName: "sup",
+        properties: { className: ["cite"] },
+        children: [{ type: "text", value: match[0] }]
+      });
+      last = at + match[0].length;
+    }
+    if (last < value.length) out.push({ type: "text", value: value.slice(last) });
+    return out;
+  };
+
+  const walk = (node: HastNode) => {
+    if (!node.children) return;
+    node.children = node.children.flatMap((child) => {
+      if (child.type === "text" && child.value && /\[\d+\]/.test(child.value)) {
+        return split(child.value);
+      }
+      walk(child);
+      return [child];
+    });
+  };
+
+  return (tree: HastNode) => walk(tree);
+}
+
+// Drop the commas some models put between adjacent markers: "[1], [2]" → "[1] [2]".
 function preProcess(content: string): string {
-  return content
-    .replace(/\],\s*\[/g, "] [")
-    .replace(/\[(\d+)\]/g, '<sup class="cite">[$1]</sup>');
+  return content.replace(/\],\s*\[/g, "] [");
 }
 
 export default function Message({ message, onSourceClick }: Props) {
@@ -65,7 +105,10 @@ export default function Message({ message, onSourceClick }: Props) {
         {message.content && (
           <div className="rounded-card bg-surface px-4 py-2 text-ink shadow-sm dark:bg-slate-900 dark:text-slate-100">
             <div className="markdown">
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>
+              <ReactMarkdown
+                remarkPlugins={[remarkGfm]}
+                rehypePlugins={[rehypeCitations]}
+              >
                 {preProcess(message.content)}
               </ReactMarkdown>
             </div>
