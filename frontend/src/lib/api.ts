@@ -1,6 +1,7 @@
 import type {
   AuthResponse,
   Conversation,
+  DocumentItem,
   Profile,
   Source,
   Usage
@@ -139,6 +140,14 @@ export async function getConversationMessages(
     "GET",
     `/conversations/${id}/messages`
   );
+}
+
+export async function getDocuments(): Promise<DocumentItem[]> {
+  return request<DocumentItem[]>("GET", "/documents");
+}
+
+export async function deleteDocument(id: string): Promise<void> {
+  return request<void>("DELETE", `/documents/${id}`);
 }
 
 export async function getProfile(): Promise<Profile> {

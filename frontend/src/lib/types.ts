@@ -12,6 +12,14 @@ export interface Conversation {
   created_at: string;
 }
 
+export interface DocumentItem {
+  id: string;
+  filename: string;
+  total_pages: number;
+  total_chunks: number;
+  created_at: string;
+}
+
 export interface Profile {
   email: string;
   has_byok: boolean;
