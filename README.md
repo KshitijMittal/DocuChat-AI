@@ -121,8 +121,8 @@ Security enforces isolation at the database. The `SUPABASE_SERVICE_KEY` is used
 
 ## 🧪 Quality Gates
 
-`flake8` (lint) + `mypy` (types) on the backend and `tsc`/`vitest` on the
-frontend run in CI. See `.github/workflows/deploy.yml`.
+`flake8` (lint) + `mypy` (types) + `pytest` on the backend and `tsc`/`vitest`
+on the frontend run in CI. See `.github/workflows/deploy.yml`.
 
 ---
 

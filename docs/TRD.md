@@ -58,7 +58,7 @@ To ensure maximum accuracy, the system executes two parallel queries:
 
 ### 4.1 Authentication
 - Supabase Auth (email/password) via FastAPI `/auth/login` + first-use auto-signup (mirrors prior behavior).
-- Supabase returns a JWT + refresh token. The React app stores the JWT in memory and sends it as `Authorization: Bearer`; the refresh token lives in an httpOnly cookie.
+- Supabase returns a JWT + refresh token. The React app keeps both in `localStorage` (`lib/token.ts`) and sends the access token as `Authorization: Bearer`, refreshing transparently when it is near expiry. `localStorage` is readable by any script on the origin, so a stored XSS could exfiltrate the session; the SPA mitigates this by never rendering model output as raw HTML.
 - FastAPI verifies the JWT (via Supabase) before every tenant-scoped call, then constructs an anon Supabase client authenticated with the user's session so RLS enforces `auth.uid()` isolation.
 
 ### 4.2 Multi-Tenancy

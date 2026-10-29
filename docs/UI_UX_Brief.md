@@ -36,7 +36,7 @@ so every screen feels professional, trustworthy, and effortless.
 ### 3.1 App Shell (separate, docked sidebar)
 - **Left sidebar**:
   - **Top**: `➕ New Conversation` button + document upload shortcut.
-  - **Middle**: conversation list; each item has inline **✏️ rename · 📌 pin · 🗑️ delete** actions; pinned items sort to the top.
+  - **Middle**: conversation list; each item has inline **✏️ rename · 📌 pin · 🗑️ delete** actions; pinned items sort to the top (pins are stored in `localStorage`, not the database).
   - **Bottom (docked)**: `⚙️ Settings` gear (opens Settings panel) + one-click **light/dark** theme toggle.
 - **Center column**: chat transcript with streaming responses.
 - **Right (collapsible) panel**: source preview for citations.
@@ -52,10 +52,14 @@ A single, rich input bar containing:
 
 ### 3.3 Settings Panel (opened from the sidebar gear)
 Sections:
-1. **API Key** — BYOK input for Gemini (password field, masked).
-2. **Reasoning** — Strict / Balanced / Creative (radio group).
-3. **Persona** — Formal / Friendly / Minimalist (segmented control).
+1. **My Profile** — display name, signed-in email, sign out.
+2. **My Documents** — every uploaded PDF with page/chunk counts and a delete
+   action (confirm before removing; the stored file is deleted too).
 (No "Clear chat history" danger zone — intentionally removed.)
+
+The **Preferences** modal (opened from the composer) holds the generation
+controls: API Key (BYOK, masked), Reasoning (Strict / Balanced / Creative), and
+Persona (Formal / Friendly / Minimalist).
 
 ## 4. Key Flows
 

@@ -44,20 +44,20 @@ FastAPI** architecture (replacing the prior Chainlit build).
     *   **Auth router**: `/auth/login`, `/auth/signup` (Supabase email + first-use auto-signup), JWT-verification dependency.
     *   **Documents router**: `/documents/upload` (PDF → chunks → embeddings → pgvector) with SSE progress.
     *   **Chat router**: `/api/chat` SSE — retrieve (RRF) → stream Gemini tokens → persist messages → emit citations.
-    *   **Conversations router**: list / create / rename / pin / delete (wraps `db/crud.py`).
+    *   **Conversations router**: list / create / rename / delete (wraps `db/crud.py`). Pinning is client-side (`localStorage`), so it has no endpoint.
     *   **Profile router**: GET/PUT BYOK key.
     *   **Usage router**: GET TPM/RPM/RPD (rolling-window counters).
     *   **Health**: `/health`.
-*   **Checkpoint**: FastAPI `TestClient` tests for each endpoint pass; SSE chat streams against a mocked Gemini.
+*   **Checkpoint**: FastAPI `TestClient` tests for each endpoint pass; SSE chat streams against a mocked Gemini. (Done — see `api/test_api.py`, `api/test_chat.py`, `api/test_documents.py`.)
 
 ### Phase 3: React Frontend (SPA) (The Interface)
 *   **Tasks**:
-    *   Vite + React + TypeScript scaffold; Tailwind + shadcn/ui.
-    *   Auth screen (login/signup); token storage; fetch client with Bearer interceptor.
+    *   Vite + React + TypeScript scaffold; Tailwind (components are hand-rolled — no shadcn/ui).
+    *   Login modal shown on demand (signed-out users can browse; auth is required to chat or upload); token storage; fetch client with Bearer interceptor and transparent refresh.
     *   App shell: left sidebar (New Chat, conversation list with rename/pin/delete, settings gear docked at bottom), center chat, right collapsible source panel, top bar with one-click theme toggle.
-    *   Composer: ➕ upload, model name label, BYOK input, live TPM/RPM/RPD meters, send/stop.
-    *   Chat: SSE consumption, streaming render, `[1]` footnotes, source chips → side panel.
-    *   Settings: BYOK, Reasoning, Persona (no clear-chat danger zone).
+    *   Composer: ➕ upload, live TPM/RPM/RPD meters, send/stop.
+    *   Chat: SSE consumption, streaming render, `[1]` footnotes (rehype transform, no raw HTML), source chips → side panel.
+    *   Two panels: **Preferences** (BYOK, Reasoning, Persona) and **Settings** (profile, sign out, document library with delete). No clear-chat danger zone.
 *   **Checkpoint**: Browser E2E — login → upload → streamed cited chat → switch conversations cleanly.
 
 ### Phase 4: Production HF Deployment (The Release)
@@ -66,18 +66,18 @@ FastAPI** architecture (replacing the prior Chainlit build).
     *   `docker-compose.yml` for local parity.
     *   `.dockerignore` to minimize build context.
     *   `sql/schema.sql` as the consolidated, idempotent DB setup script.
-    *   Heartbeat cron-job pinging `/health` (keeps HF service + Supabase DB awake).
+    *   Heartbeat cron-job pinging `/health` and Supabase (keeps HF service + DB awake) — `.github/workflows/heartbeat.yml`.
     *   README with architecture diagrams and a live demo link.
-    *   Pre-deploy gate: `flake8` + `mypy` (backend), `tsc --noEmit` + `vitest` (frontend).
+    *   Pre-deploy gate: `flake8` + `mypy` + `pytest` (backend), `tsc` + `vitest` (frontend).
 *   **Checkpoint**: `docker compose up` locally mirrors the HF Space; CI passes; live URL responds.
 
 ---
 
 ## 2. Testing Strategy
 - **Backend Unit**: `rag/test_pipeline.py` covers chunking, embedding, retrieval (mocked API clients).
-- **Backend API**: FastAPI `TestClient` tests for auth, upload, chat SSE, conversations, profile, usage.
-- **Frontend**: `vitest` + React Testing Library for components; MSW to mock the API.
-- **Pre-Deploy Gate**: lint + types on both stacks; manual HF smoke test.
+- **Backend API**: FastAPI `TestClient` tests for auth, upload, documents, chat SSE, conversations, profile, usage.
+- **Frontend**: `vitest` + React Testing Library for components (`Message`, `Composer`). No MSW — network calls are not mocked at the component level.
+- **Pre-Deploy Gate**: lint + types + tests on both stacks; manual HF smoke test.
 
 ---
 
@@ -94,7 +94,10 @@ FastAPI** architecture (replacing the prior Chainlit build).
 - [ ] `docker-compose.yml` runs locally with the same env vars as HF Secrets.
 - [ ] `sql/schema.sql` applied to production Supabase project.
 - [ ] RLS policies verified with cross-user query attempts.
-- [ ] Heartbeat cron active and logging pings to `/health`.
+- [ ] Heartbeat cron active and logging pings to `/health` (workflow added; needs the secrets below).
 - [ ] `README.md` includes live demo link and architecture diagram.
-- [ ] `flake8` + `mypy` pass (backend); `tsc --noEmit` + `vitest` pass (frontend).
+- [x] `flake8` + `mypy` + `pytest` pass (backend); `tsc` + `vitest` pass (frontend).
 - [ ] Secrets set in HF Space: `GOOGLE_API_KEY`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_KEY`, `GEMINI_MODEL`.
+
+Everything still unticked requires the production Supabase project and the HF
+Space; it cannot be completed from a local checkout.
