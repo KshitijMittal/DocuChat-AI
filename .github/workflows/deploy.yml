@@ -26,6 +26,8 @@ jobs:
         run: flake8 api/ rag/ db/ --count --show-source --statistics
       - name: Type check with mypy
         run: mypy api/ rag/ db/ --ignore-missing-imports
+      - name: Test with pytest
+        run: pytest -q
 
   frontend:
     runs-on: ubuntu-latest
