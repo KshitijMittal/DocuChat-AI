@@ -1,0 +1,26 @@
+name: Heartbeat - keep the HF Space and Supabase awake
+
+# Free-tier HF Spaces sleep and free-tier Supabase projects pause when idle.
+# GitHub disables scheduled workflows after 60 days without repo activity; a
+# manual run (workflow_dispatch) re-enables it.
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+jobs:
+  pulse:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Supabase client
+        run: pip install "supabase>=2.6.0"
+      - name: Ping Space and database
+        env:
+          SPACE_URL: ${{ secrets.SPACE_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: python heartbeat/pulse.py
