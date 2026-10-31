@@ -132,6 +132,28 @@ class TestEmbedder(unittest.TestCase):
         self.assertTrue(hasattr(e._embed_batch, "retry"),
                         "Expected tenacity.retry wrapper")
 
+    def test_client_error_fails_fast_with_its_message(self) -> None:
+        """A 4xx is not retried and is not wrapped in RetryError."""
+        from google.genai import errors
+        from rag.embedder import GeminiEmbedder
+        e = GeminiEmbedder(api_key="test-key")
+        err = errors.ClientError(400, {"error": {"message": "API key not valid"}})
+        e._client.models.embed_content.side_effect = err
+
+        with self.assertRaises(errors.ClientError) as caught:
+            e._embed_batch(["text"])
+
+        self.assertIn("API key not valid", str(caught.exception))
+        self.assertEqual(e._client.models.embed_content.call_count, 1)
+
+    def test_only_transient_errors_are_retryable(self) -> None:
+        """429 and 5xx retry; other 4xx do not."""
+        from google.genai import errors
+        from rag.embedder import _is_transient
+        self.assertTrue(_is_transient(errors.ClientError(429, {})))
+        self.assertTrue(_is_transient(errors.ServerError(503, {})))
+        self.assertFalse(_is_transient(errors.ClientError(403, {})))
+
 
 # ===================================================================
 # retriever.py

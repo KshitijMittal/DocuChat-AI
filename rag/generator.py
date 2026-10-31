@@ -1,5 +1,5 @@
 """
-Streaming response generator using Google Gemini 2.0 Flash.
+Streaming response generator using Google Gemini 3.6 Flash.
 
 The generator builds a prompt from:
     - A system instruction (strict RAG — answer only from context).
@@ -7,7 +7,7 @@ The generator builds a prompt from:
     - Recent conversation history (last 6 exchanges) for follow-up awareness.
     - The current user query.
 
-It then calls ``gemini-2.0-flash`` with ``stream=True`` and yields tokens
+It then calls ``gemini-3.6-flash`` with ``stream=True`` and yields tokens
 as they arrive, enabling a real-time "typing" experience in the UI.
 """
 
@@ -90,7 +90,7 @@ def build_system_prompt(persona: str, reasoning: str) -> str:
 
 class GeminiGenerator:
     """
-    Streams response tokens from Gemini 2.0 Flash, grounded in the
+    Streams response tokens from Gemini 3.6 Flash, grounded in the
     provided document chunks and conversation history.
 
     Parameters

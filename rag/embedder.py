@@ -26,10 +26,11 @@ import time
 from typing import Dict, List
 
 from google import genai
+from google.genai import errors as genai_errors
 from google.genai import types
 from tenacity import (
     retry,
-    retry_if_exception_type,
+    retry_if_exception,
     stop_after_attempt,
     wait_exponential,
 )
@@ -45,11 +46,30 @@ DELAY_BETWEEN_BATCHES = 0.5   # Seconds (rate-limit avoidance)
 EMBEDDING_MODEL = "gemini-embedding-001"
 OUTPUT_DIMENSIONS = 768
 
-# Tenacity: up to 5 attempts, 1 s → 2 s → 4 s → 8 s back-off
+
+def _is_transient(exc: BaseException) -> bool:
+    """Only rate limits and server/network faults are worth retrying.
+
+    A 4xx means the request itself is wrong (bad key, unknown model, oversized
+    input) and would fail identically on every attempt.
+    """
+    if isinstance(exc, genai_errors.ServerError):
+        return True
+    if isinstance(exc, genai_errors.ClientError):
+        return exc.code == 429
+    return isinstance(exc, (ConnectionError, TimeoutError))
+
+
+# Tenacity: up to 6 attempts, 2 s → 4 s → 8 s → 16 s → 32 s back-off.
+# Long enough for a per-minute quota window to reset, which is what a big PDF
+# hits when it embeds dozens of batches in a row.
 _RETRY_ARGS = {
-    "stop": stop_after_attempt(5),
-    "wait": wait_exponential(multiplier=1, min=1, max=8),
-    "retry": retry_if_exception_type(Exception),
+    "stop": stop_after_attempt(6),
+    "wait": wait_exponential(multiplier=2, min=2, max=60),
+    "retry": retry_if_exception(_is_transient),
+    # Re-raise the API error itself; tenacity's RetryError hides the message
+    # the UI needs in order to show it.
+    "reraise": True,
 }
 
 
