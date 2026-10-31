@@ -49,6 +49,17 @@ CREATE TABLE IF NOT EXISTS public.documents (
 ALTER TABLE public.documents
     ADD COLUMN IF NOT EXISTS user_id uuid REFERENCES public.profiles (id) ON DELETE CASCADE;
 
+-- Same for columns added after the first release (CREATE TABLE IF NOT EXISTS
+-- above does nothing when the table already exists).
+ALTER TABLE public.documents
+    ADD COLUMN IF NOT EXISTS storage_path text;
+ALTER TABLE public.documents
+    ADD COLUMN IF NOT EXISTS total_pages int NOT NULL DEFAULT 0;
+ALTER TABLE public.documents
+    ADD COLUMN IF NOT EXISTS total_chunks int NOT NULL DEFAULT 0;
+ALTER TABLE public.documents
+    ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'ready';
+
 CREATE INDEX IF NOT EXISTS idx_documents_user_id
     ON public.documents (user_id);
 
@@ -106,6 +117,9 @@ CREATE TABLE IF NOT EXISTS public.messages (
     created_at      timestamptz NOT NULL DEFAULT now()
 );
 
+ALTER TABLE public.messages
+    ADD COLUMN IF NOT EXISTS sources jsonb;
+
 CREATE INDEX IF NOT EXISTS idx_messages_conversation_id
     ON public.messages (conversation_id, created_at DESC);
 
@@ -113,6 +127,9 @@ CREATE INDEX IF NOT EXISTS idx_messages_conversation_id
 -- 6. RPC: vector search (pgvector cosine similarity)
 -- ──────────────────────────────────────────────
 
+-- Search is exact on purpose. An ANN index (ivfflat/hnsw) returns approximate
+-- neighbours unless probes/ef_search are tuned, which silently degrades
+-- retrieval. Only add one above ~100k chunks, and tune it if you do.
 DROP FUNCTION IF EXISTS public.match_chunks_vector(vector, uuid[], int);
 
 CREATE OR REPLACE FUNCTION public.match_chunks_vector(
