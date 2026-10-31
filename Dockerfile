@@ -26,8 +26,8 @@ COPY . .
 # Bring in the compiled SPA from the frontend stage.
 COPY --from=frontend /frontend/dist ./frontend/dist
 
-EXPOSE 8000
+EXPOSE 7860
 
-HEALTHCHECK CMD curl -f http://localhost:8000/health || exit 1
+HEALTHCHECK CMD curl -f http://localhost:7860/health || exit 1
 
-CMD ["sh", "-c", "uvicorn api.main:app --host 0.0.0.0 --port 8000"]
+CMD ["sh", "-c", "uvicorn api.main:app --host 0.0.0.0 --port 7860"]

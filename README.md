@@ -74,7 +74,8 @@ docker compose up --build
 # → http://localhost:8000  (SPA + API on one port)
 ```
 `docker-compose.yml` mirrors the HF Space: one container running the FastAPI
-backend, which serves the compiled SPA and the API on :8000.
+backend, which serves the compiled SPA and the API on :7860 (the HF default,
+mapped to :8000 on your machine).
 
 ---
 
