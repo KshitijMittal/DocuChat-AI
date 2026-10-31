@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import re
 
 import pymupdf as fitz
 
@@ -54,6 +55,14 @@ def _extract(pdf_bytes: bytes) -> tuple[int, str]:
     return page_count, full_text
 
 
+_PAGE_MARKER = re.compile(r"^--- PAGE \d+ ---$", re.MULTILINE)
+
+
+def _has_text(full_text: str) -> bool:
+    """True when extraction found real text, not just the page markers."""
+    return len(_PAGE_MARKER.sub("", full_text).strip()) >= 20
+
+
 async def ingest_stream(user: dict, filename: str, pdf_bytes: bytes):
     """Async generator yielding SSE dict events for PDF ingestion."""
     _install(user)
@@ -61,6 +70,18 @@ async def ingest_stream(user: dict, filename: str, pdf_bytes: bytes):
 
     page_count, full_text = await asyncio.to_thread(_extract, pdf_bytes)
     yield {"type": "progress", "step": 0}
+
+    # A scanned/handwritten PDF yields page markers and nothing else. Embedding
+    # it would burn quota and store a document that can never answer a question.
+    if not _has_text(full_text):
+        yield {
+            "type": "error",
+            "message": (
+                "No extractable text in this PDF - it is probably scanned or "
+                "handwritten. OCR is not supported."
+            ),
+        }
+        return
 
     chunks = await asyncio.to_thread(chunk_document, full_text, {})
     chunk_count = len(chunks)
@@ -161,6 +182,10 @@ async def stream_chat(
             logger.exception("Hybrid search failed")
             yield {"type": "error", "message": f"Search error: {exc}"}
             return
+    if not chunks:
+        logger.warning(
+            "No chunks retrieved for query %r over documents %s", query, doc_ids
+        )
 
     history = []
     try:

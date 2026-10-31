@@ -84,5 +84,30 @@ class TestStreamChatScope(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(events[-1], {"type": "done"})
 
 
+class TestEmptyExtraction(unittest.IsolatedAsyncioTestCase):
+    """A scanned/handwritten PDF must fail fast, not become a useless document."""
+
+    def test_has_text_ignores_page_markers(self) -> None:
+        self.assertFalse(rag._has_text("\n--- PAGE 1 ---\n\n--- PAGE 2 ---\n"))
+        self.assertTrue(rag._has_text("\n--- PAGE 1 ---\nHello, this is text."))
+
+    async def test_ingest_rejects_marker_only_text_before_embedding(self) -> None:
+        user = {"user_id": "u1", "email": "e@x", "token": "t"}
+        markers = "".join(f"\n--- PAGE {i} ---\n" for i in range(1, 4))
+
+        with (
+            patch.object(rag, "_install"),
+            patch.object(rag, "_extract", return_value=(3, markers)),
+            patch.object(rag, "GeminiEmbedder") as embedder_cls,
+        ):
+            events = [
+                event async for event in rag.ingest_stream(user, "scan.pdf", b"%PDF")
+            ]
+
+        embedder_cls.assert_not_called()
+        self.assertEqual(events[-1]["type"], "error")
+        self.assertIn("OCR", events[-1]["message"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
