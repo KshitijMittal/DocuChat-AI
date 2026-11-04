@@ -53,7 +53,7 @@ def get_documents(user_id: str) -> List[dict]:
     supabase = get_user_supabase()
     result = (
         supabase.table("documents")
-        .select("*")
+        .select("id,filename,total_pages,total_chunks,created_at")
         .eq("user_id", user_id)
         .order("created_at", desc=True)
         .execute()
@@ -62,8 +62,21 @@ def get_documents(user_id: str) -> List[dict]:
 
 
 def delete_document(document_id: str) -> None:
-    """Delete a document and its chunks (CASCADE). RLS scopes to owner."""
+    """Delete a document and its chunks (CASCADE), and drop it from any
+    conversation that referenced it - otherwise that chat searches a dead id
+    and answers every question with a refusal."""
     supabase = get_user_supabase()
+    stale = (
+        supabase.table("conversations")
+        .select("id,document_ids")
+        .contains("document_ids", [document_id])
+        .execute()
+    ).data or []
+    for conv in stale:
+        remaining = [d for d in (conv.get("document_ids") or []) if d != document_id]
+        supabase.table("conversations").update(
+            {"document_ids": remaining}
+        ).eq("id", conv["id"]).execute()
     supabase.table("documents").delete().eq("id", document_id).execute()
 
 

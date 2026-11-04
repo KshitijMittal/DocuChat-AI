@@ -46,6 +46,23 @@ class TestPersistence(unittest.TestCase):
         self.assertEqual(sink[0]["storage_path"], "u1/a.pdf")
 
 
+class TestDeleteDocumentPrunesConversations(unittest.TestCase):
+    def test_removes_the_deleted_id_from_conversations(self) -> None:
+        client = MagicMock()
+        chain = client.table.return_value.select.return_value.contains.return_value
+        chain.execute.return_value.data = [
+            {"id": "c1", "document_ids": ["d1", "d2"]},
+        ]
+
+        with patch("db.crud.get_user_supabase", return_value=client):
+            crud.delete_document("d1")
+
+        client.table.return_value.update.assert_called_once_with(
+            {"document_ids": ["d2"]}
+        )
+        client.table.assert_any_call("documents")
+
+
 class TestStreamChatScope(unittest.IsolatedAsyncioTestCase):
     async def test_unscoped_conversation_searches_all_documents(self) -> None:
         user = {"user_id": "u1", "email": "e@x", "token": "t"}
