@@ -76,3 +76,6 @@ Thumbs.db
 # Node.js / TypeScript build artifacts
 node_modules/
 *.tsbuildinfo
+
+# Design review artifacts (screenshots)
+.impeccable/
