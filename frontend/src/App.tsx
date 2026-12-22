@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useAuth } from "./context/AuthContext";
 import {
   createConversation,
   deleteConversation,
   getConversationMessages,
   getConversations,
+  getDocuments,
   getProfile,
   getUsage,
   putProfile,
@@ -16,6 +19,7 @@ import { streamChat, streamUpload } from "./lib/sse";
 import type {
   ChatMessage,
   Conversation,
+  DocumentItem,
   IngestionState,
   Persona,
   Profile,
@@ -26,12 +30,11 @@ import type {
 import Sidebar from "./components/Sidebar";
 import ChatView from "./components/ChatView";
 import Home from "./components/Home";
-import ModelSelector from "./components/ModelSelector";
-import PreferencesModal from "./components/PreferencesModal";
 import Composer from "./components/Composer";
 import SourcePanel from "./components/SourcePanel";
 import SettingsPanel from "./components/SettingsPanel";
-import LoginModal from "./components/LoginModal";
+import Landing from "./components/Landing";
+import { MenuIcon, MoonIcon, SunIcon } from "./components/icons";
 
 const INGESTION_STEPS = [
   "Extracting text",
@@ -60,8 +63,17 @@ function loadJSON<T>(key: string, fallback: T): T {
   }
 }
 
+function initialTheme(): "dark" | "light" {
+  const stored = localStorage.getItem("dc_theme");
+  if (stored === "light" || stored === "dark") return stored;
+  return window.matchMedia("(prefers-color-scheme: light)").matches
+    ? "light"
+    : "dark";
+}
+
 export default function App() {
   const auth = useAuth();
+  const reduce = useReducedMotion();
 
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -73,9 +85,7 @@ export default function App() {
   const [thinking, setThinking] = useState(false);
   const [ingesting, setIngesting] = useState(false);
 
-  const [theme, setTheme] = useState<"dark" | "light">(
-    () => (localStorage.getItem("dc_theme") as "dark" | "light") ?? "dark"
-  );
+  const [theme, setTheme] = useState<"dark" | "light">(initialTheme);
   const [pins, setPins] = useState<string[]>(() =>
     loadJSON<string[]>("dc_pinned", [])
   );
@@ -92,58 +102,52 @@ export default function App() {
   const [byok, setByok] = useState<string>(
     () => localStorage.getItem("dc_byok") ?? ""
   );
-  const [byokVerified, setByokVerified] = useState<boolean>(() => !!localStorage.getItem("dc_byok"));
+  const [byokVerified, setByokVerified] = useState<boolean>(
+    () => !!localStorage.getItem("dc_byok")
+  );
 
   const [usage, setUsage] = useState<Usage | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [prefsOpen, setPrefsOpen] = useState(false);
   const [source, setSource] = useState<Source | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [loginOpen, setLoginOpen] = useState(false);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [documents, setDocuments] = useState<DocumentItem[]>([]);
 
   const abortRef = useRef<AbortController | null>(null);
+  const activeReplyRef = useRef<{ convId: string; msgId: string } | null>(null);
+  // Ids appended during this session, so restored history never re-animates.
+  const freshIds = useRef<Set<string>>(new Set());
 
   /* ----- theme ----- */
   useEffect(() => {
     const root = document.documentElement;
-    if (theme === "dark") root.classList.add("dark");
-    else root.classList.remove("dark");
+    root.classList.toggle("dark", theme === "dark");
+    root.style.colorScheme = theme;
     localStorage.setItem("dc_theme", theme);
   }, [theme]);
 
-  /* ----- auth gating: prompt login instead of blocking the UI ----- */
-  const ensureAuth = useCallback((): boolean => {
-    if (auth.isAuthenticated) return true;
-    setLoginOpen(true);
-    return false;
-  }, [auth.isAuthenticated]);
-
-  /* ----- global 401 handler: drop stale token, ask to re-authenticate ----- */
+  /* ----- global 401 handler ----- */
   useEffect(() => {
     setUnauthorizedHandler(() => {
       auth.logout();
-      setLoginOpen(true);
+      setSource(null);
+      setSidebarOpen(false);
+      setSettingsOpen(false);
     });
     return () => setUnauthorizedHandler(null);
   }, [auth.logout]);
 
-  /* ----- show the preferences popup on (first) login ----- */
-  const prevAuth = useRef(auth.isAuthenticated);
-  useEffect(() => {
-    if (auth.isAuthenticated && !prevAuth.current) {
-      setPrefsOpen(true);
-    }
-    prevAuth.current = auth.isAuthenticated;
-  }, [auth.isAuthenticated]);
-
-  /* ----- profile (display name) load ----- */
+  /* ----- profile ----- */
   useEffect(() => {
     if (!auth.isAuthenticated) return;
     let cancelled = false;
     getProfile()
       .then((p) => {
-        if (!cancelled) setProfile(p);
+        if (cancelled) return;
+        setProfile(p);
+        // The key may live only on the server (new browser); the backend will
+        // still use it, so reflect that in the UI.
+        if (p.has_byok) setByokVerified(true);
       })
       .catch(() => {
         /* ignore */
@@ -153,23 +157,30 @@ export default function App() {
     };
   }, [auth.isAuthenticated]);
 
-  /* ----- initial data load ----- */
+  /* ----- conversation + document lists ----- */
   const refreshConversations = useCallback(async () => {
     try {
-      const list = await getConversations();
-      setConversations(list);
-      // Intentionally do NOT auto-open the most recent chat — the UI starts on
-      // the Home page. The user picks a conversation (or starts a new one).
+      setConversations(await getConversations());
+    } catch {
+      /* ignored */
+    }
+  }, []);
+
+  const refreshDocuments = useCallback(async () => {
+    try {
+      setDocuments(await getDocuments());
     } catch {
       /* ignored */
     }
   }, []);
 
   useEffect(() => {
-    if (auth.isAuthenticated) void refreshConversations();
-  }, [auth.isAuthenticated, refreshConversations]);
+    if (!auth.isAuthenticated) return;
+    void refreshConversations();
+    void refreshDocuments();
+  }, [auth.isAuthenticated, refreshConversations, refreshDocuments]);
 
-  /* ----- usage polling while authenticated ----- */
+  /* ----- usage polling ----- */
   useEffect(() => {
     if (!auth.isAuthenticated) return;
     let cancelled = false;
@@ -189,21 +200,19 @@ export default function App() {
     };
   }, [auth.isAuthenticated]);
 
-  /* ----- global Esc ----- */
+  /* ----- Esc closes the top layer ----- */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setSettingsOpen(false);
-        setSource(null);
-        setSidebarOpen(false);
-        setLoginOpen(false);
-      }
+      if (e.key !== "Escape") return;
+      setSource(null);
+      setSidebarOpen(false);
+      setSettingsOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  /* ----- restore persisted messages when opening a conversation ----- */
+  /* ----- restore persisted messages ----- */
   const loadedRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (!activeId || ingesting) return;
@@ -221,13 +230,12 @@ export default function App() {
           id: crypto.randomUUID(),
           role: m.role === "assistant" ? "assistant" : "user",
           content: m.content,
-          // Older rows stored sources as a JSON string — only accept arrays.
           sources: Array.isArray(m.sources) ? m.sources : undefined
         }));
         setMessagesByConv((prev) => ({ ...prev, [activeId]: mapped }));
       })
       .catch(() => {
-        /* ignore — conversation simply has no history yet */
+        /* ignore */
       });
     return () => {
       cancelled = true;
@@ -236,6 +244,7 @@ export default function App() {
 
   /* ----- message helpers ----- */
   const appendMessage = useCallback((convId: string, msg: ChatMessage) => {
+    freshIds.current.add(msg.id);
     setMessagesByConv((prev) => ({
       ...prev,
       [convId]: [...(prev[convId] ?? []), msg]
@@ -254,11 +263,10 @@ export default function App() {
     []
   );
 
-  /* ----- new conversation (empty chat, no upload required) ----- */
+  /* ----- new conversation ----- */
   const handleNewConversation = useCallback(async (): Promise<string | null> => {
-    if (!ensureAuth()) return null;
     try {
-      const conv = await createConversation("New Conversation", []);
+      const conv = await createConversation("New conversation", []);
       setConversations((prev) => [conv, ...prev]);
       setActiveId(conv.id);
       setMessagesByConv((prev) => ({ ...prev, [conv.id]: [] }));
@@ -266,60 +274,63 @@ export default function App() {
     } catch {
       return null;
     }
-  }, [ensureAuth]);
+  }, []);
 
   /* ----- chat send ----- */
   const handleSend = useCallback(
     async (text: string) => {
       if (streaming || ingesting) return;
-      if (!ensureAuth()) return;
       let convId = activeId;
       if (!convId) {
         convId = await handleNewConversation();
         if (!convId) return;
       }
+
       const userMsg: ChatMessage = {
         id: crypto.randomUUID(),
         role: "user",
         content: text
       };
       const asstId = crypto.randomUUID();
-      const asstMsg: ChatMessage = {
+      appendMessage(convId, userMsg);
+      appendMessage(convId, {
         id: asstId,
         role: "assistant",
         content: "",
         streaming: true
-      };
-      appendMessage(convId, userMsg);
-      appendMessage(convId, asstMsg);
+      });
       setStreaming(true);
       setThinking(true);
 
       const controller = new AbortController();
       abortRef.current = controller;
+      activeReplyRef.current = { convId, msgId: asstId };
 
       streamChat(
-        {
-          conversation_id: convId,
-          message: text,
-          persona,
-          reasoning
-        },
+        { conversation_id: convId, message: text, persona, reasoning },
         (event) => {
           if (event.type === "token") {
             setThinking(false);
-            updateMessage(convId, asstId, (m) => ({
+            updateMessage(convId!, asstId, (m) => ({
               ...m,
               content: m.content + event.value
             }));
           } else if (event.type === "sources") {
-            updateMessage(convId, asstId, (m) => ({ ...m, sources: event.value }));
+            updateMessage(convId!, asstId, (m) => ({
+              ...m,
+              sources: event.value
+            }));
           } else if (event.type === "done") {
-            updateMessage(convId, asstId, (m) => ({ ...m, streaming: false }));
+            activeReplyRef.current = null;
+            updateMessage(convId!, asstId, (m) => ({
+              ...m,
+              streaming: false
+            }));
             setStreaming(false);
             setThinking(false);
           } else if (event.type === "error") {
-            updateMessage(convId, asstId, (m) => ({
+            activeReplyRef.current = null;
+            updateMessage(convId!, asstId, (m) => ({
               ...m,
               streaming: false,
               error: event.message
@@ -331,7 +342,8 @@ export default function App() {
         controller.signal
       ).catch((err) => {
         if (controller.signal.aborted) return;
-        updateMessage(convId, asstId, (m) => ({
+        activeReplyRef.current = null;
+        updateMessage(convId!, asstId, (m) => ({
           ...m,
           streaming: false,
           error: err instanceof Error ? err.message : "Stream failed"
@@ -344,7 +356,6 @@ export default function App() {
       streaming,
       ingesting,
       activeId,
-      ensureAuth,
       handleNewConversation,
       persona,
       reasoning,
@@ -355,25 +366,35 @@ export default function App() {
 
   const handleStop = useCallback(() => {
     abortRef.current?.abort();
+    const active = activeReplyRef.current;
+    activeReplyRef.current = null;
+    if (active) {
+      updateMessage(active.convId, active.msgId, (m) => ({
+        ...m,
+        streaming: false,
+        error: m.content ? m.error : "Stopped."
+      }));
+    }
     setStreaming(false);
     setThinking(false);
-  }, []);
+  }, [updateMessage]);
 
-  /* ----- upload / ingestion ----- */
+  /* ----- upload ----- */
   const handleUpload = useCallback(
     async (file: File) => {
-      if (!ensureAuth()) return;
       if (ingesting) return;
       setIngesting(true);
       const tempId = crypto.randomUUID();
       const title = file.name.replace(/\.pdf$/i, "");
-      const tempConv: Conversation = {
-        id: tempId,
-        title,
-        document_ids: [],
-        created_at: new Date().toISOString()
-      };
-      setConversations((prev) => [tempConv, ...prev]);
+      setConversations((prev) => [
+        {
+          id: tempId,
+          title,
+          document_ids: [],
+          created_at: new Date().toISOString()
+        },
+        ...prev
+      ]);
       setActiveId(tempId);
 
       const ingestMsgId = crypto.randomUUID();
@@ -402,7 +423,7 @@ export default function App() {
             setConversations((prev) => {
               const exists = prev.some((c) => c.id === realId);
               const filtered = prev.filter((c) => c.id !== tempId);
-              const real = exists
+              return exists
                 ? filtered
                 : [
                     {
@@ -413,11 +434,9 @@ export default function App() {
                     },
                     ...filtered
                   ];
-              return real;
             });
             setMessagesByConv((prev) => {
-              const msgs = prev[tempId] ?? [];
-              const moved = msgs.map((m) =>
+              const moved = (prev[tempId] ?? []).map((m) =>
                 m.id === ingestMsgId
                   ? {
                       ...m,
@@ -439,6 +458,7 @@ export default function App() {
             });
             setActiveId(realId);
             setIngesting(false);
+            void refreshDocuments();
           } else if (event.type === "error") {
             updateMessage(tempId, ingestMsgId, (m) =>
               m.ingestion
@@ -471,41 +491,35 @@ export default function App() {
         setIngesting(false);
       }
     },
-    [ingesting, ensureAuth, appendMessage, updateMessage]
+    [ingesting, appendMessage, updateMessage, refreshDocuments]
   );
 
   /* ----- conversation actions ----- */
-  const handleRename = useCallback(
-    async (id: string, title: string) => {
-      try {
-        await renameConversation(id, title);
-        setConversations((prev) =>
-          prev.map((c) => (c.id === id ? { ...c, title } : c))
-        );
-      } catch {
-        /* ignored */
-      }
-    },
-    []
-  );
+  const handleRename = useCallback(async (id: string, title: string) => {
+    try {
+      await renameConversation(id, title);
+      setConversations((prev) =>
+        prev.map((c) => (c.id === id ? { ...c, title } : c))
+      );
+    } catch {
+      /* ignored */
+    }
+  }, []);
 
-  const handleDelete = useCallback(
-    async (id: string) => {
-      try {
-        await deleteConversation(id);
-      } catch {
-        /* ignored */
-      }
-      setConversations((prev) => prev.filter((c) => c.id !== id));
-      setMessagesByConv((prev) => {
-        const next = { ...prev };
-        delete next[id];
-        return next;
-      });
-      setActiveId((prev) => (prev === id ? null : prev));
-    },
-    []
-  );
+  const handleDelete = useCallback(async (id: string) => {
+    try {
+      await deleteConversation(id);
+    } catch {
+      /* ignored */
+    }
+    setConversations((prev) => prev.filter((c) => c.id !== id));
+    setMessagesByConv((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+    setActiveId((prev) => (prev === id ? null : prev));
+  }, []);
 
   const handleTogglePin = useCallback((id: string) => {
     setPins((prev) => {
@@ -556,7 +570,7 @@ export default function App() {
     localStorage.setItem("dc_persona", value);
   }, []);
 
-  const handleVerify = useCallback(
+  const handleKeySave = useCallback(
     async (key: string): Promise<boolean> => {
       try {
         await verifyGeminiKey(key);
@@ -571,7 +585,7 @@ export default function App() {
     [handleByokSave]
   );
 
-  const handleByokClear = useCallback(() => {
+  const handleKeyClear = useCallback(() => {
     handleByokSave("");
     setByokVerified(false);
   }, [handleByokSave]);
@@ -579,164 +593,191 @@ export default function App() {
   const handleLogout = useCallback(() => {
     auth.logout();
     setSettingsOpen(false);
+    setSidebarOpen(false);
+    setSource(null);
     setActiveId(null);
     setConversations([]);
     setMessagesByConv({});
     setUsage(null);
+    setDocuments([]);
   }, [auth]);
+
+  // Cross-fade the whole document on theme change where the browser supports it.
+  const toggleTheme = useCallback(() => {
+    const next = theme === "dark" ? "light" : "dark";
+    const doc = document as Document & {
+      startViewTransition?: (cb: () => void) => unknown;
+    };
+    if (!doc.startViewTransition || reduce) {
+      setTheme(next);
+      return;
+    }
+    doc.startViewTransition(() => {
+      flushSync(() => setTheme(next));
+    });
+  }, [theme, reduce]);
 
   const activeConversation = useMemo(
     () => conversations.find((c) => c.id === activeId) ?? null,
     [conversations, activeId]
-  );
-  const activeMessages = activeId ? messagesByConv[activeId] ?? [] : [];
+  );  const activeMessages = activeId ? messagesByConv[activeId] ?? [] : [];
   const displayUsage = usage ?? DEFAULT_USAGE;
 
+  /* ----- signed-out: landing owns the screen ----- */
+  if (!auth.isAuthenticated) {
+    return <Landing />;
+  }
+
+  const sidebarProps = {
+    conversations,
+    activeId,
+    pins,
+    email: auth.email,
+    onSelect: setActiveId,
+    onNewConversation: handleNewConversation,
+    onRename: handleRename,
+    onTogglePin: handleTogglePin,
+    onDelete: handleDelete,
+    onOpenSettings: () => setSettingsOpen(true),
+    onLogout: handleLogout
+  };
+
   return (
-    <div className="flex h-full w-full overflow-hidden">
-      {/* Desktop sidebar — collapsed by default, expands on hover */}
-      <div className="hidden md:flex">
-        <Sidebar
-          conversations={conversations}
-          activeId={activeId}
-          pins={pins}
-          onSelect={setActiveId}
-          onNewConversation={handleNewConversation}
-          onRename={handleRename}
-          onTogglePin={handleTogglePin}
-          onDelete={handleDelete}
-          onOpenSettings={() => setSettingsOpen(true)}
-        />
+    <div className="flex h-full w-full overflow-hidden bg-canvas">
+      <div className="hidden flex-none lg:flex">
+        <Sidebar {...sidebarProps} />
       </div>
 
-      {/* Mobile sidebar overlay */}
-      {sidebarOpen && (
-        <div
-          className="fixed inset-0 z-30 flex bg-black/40 md:hidden"
-          onClick={() => setSidebarOpen(false)}
-        >
-          <div onClick={(e) => e.stopPropagation()} className="h-full">
-            <Sidebar
-              expanded
-              conversations={conversations}
-              activeId={activeId}
-              pins={pins}
-              onSelect={setActiveId}
-              onNewConversation={handleNewConversation}
-              onRename={handleRename}
-              onTogglePin={handleTogglePin}
-              onDelete={handleDelete}
-              onOpenSettings={() => setSettingsOpen(true)}
-              onClose={() => setSidebarOpen(false)}
+      <AnimatePresence initial={false}>
+        {sidebarOpen && (
+          <div className="fixed inset-0 z-40 lg:hidden">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.16 }}
+              onClick={() => setSidebarOpen(false)}
+              className="absolute inset-0 bg-black/60"
             />
+            <motion.div
+              initial={reduce ? false : { x: "-100%" }}
+              animate={{ x: 0 }}
+              exit={reduce ? { opacity: 0 } : { x: "-100%" }}
+              transition={
+                reduce
+                  ? { duration: 0 }
+                  : { type: "spring", stiffness: 400, damping: 40 }
+              }
+              className="relative h-full w-[264px] bg-surface"
+            >
+              <Sidebar
+                {...sidebarProps}
+                onClose={() => setSidebarOpen(false)}
+              />
+            </motion.div>
           </div>
-        </div>
-      )}
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <button
-          onClick={() => setSidebarOpen(true)}
-          className="border-b border-slate-200 px-3 py-2 text-left text-sm text-muted md:hidden dark:border-slate-800"
-        >
-          ☰ Conversations
-        </button>
-
-        <header className="flex items-center gap-2 border-b border-slate-200 bg-surface px-4 py-3 dark:border-slate-800 dark:bg-slate-900">
-          <button
-            onClick={() => setActiveId(null)}
-            className="text-sm font-semibold text-ink hover:opacity-80 dark:text-white"
-            title="Home"
-          >
-            DocuChat AI
-          </button>
-          {activeConversation && (
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-muted dark:bg-slate-800 dark:text-slate-300">
-              {activeConversation.title}
-            </span>
-          )}
-          <button
-            onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
-            title="Toggle theme"
-            className="ml-auto rounded-input px-2 py-1 text-sm text-muted hover:bg-slate-100 dark:hover:bg-slate-800"
-          >
-            {theme === "dark" ? "🌙" : "☀️"}
-          </button>
-        </header>
-
-        <div className="px-6 pt-6">
-          <ModelSelector
-            model={model}
-            byok={byok}
-            byokVerified={byokVerified}
-            onOpenPreferences={() => setPrefsOpen(true)}
-            onVerify={handleVerify}
-            onClear={handleByokClear}
-          />
-        </div>
-
-        {activeId ? (
-          <ChatView
-            messages={activeMessages}
-            thinking={thinking}
-            onSourceClick={setSource}
-          />
-        ) : (
-          <Home
-            name={profile?.name ?? null}
-            email={auth.email}
-            onNewConversation={handleNewConversation}
-          />
         )}
+      </AnimatePresence>
 
-        <Composer
-          streaming={streaming}
-          usage={displayUsage}
-          canSend={!streaming && !ingesting}
-          onSend={handleSend}
-          onStop={handleStop}
-          onUpload={handleUpload}
-        />
+      <div className="flex min-w-0 flex-1">
+        <main className="flex min-w-0 flex-1 flex-col">
+          <header className="flex h-14 flex-none items-center gap-2 border-b border-line bg-surface px-3 sm:px-4">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              className="icon-btn lg:hidden"
+              aria-label="Open conversations"
+            >
+              <MenuIcon className="h-4 w-4" />
+            </button>
+
+            {activeConversation ? (
+              <h1 className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink">
+                {activeConversation.title}
+              </h1>
+            ) : (
+              // The rail already carries the wordmark on desktop; only mobile
+              // needs it back in the header.
+              <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-ink lg:hidden">
+                DocuChat AI
+              </span>
+            )}
+            <span className="hidden flex-1 lg:block" />
+
+            {activeConversation &&
+              activeConversation.document_ids.length > 0 && (
+                <span className="label hidden flex-none sm:block">
+                  {activeConversation.document_ids.length}{" "}
+                  {activeConversation.document_ids.length === 1
+                    ? "document"
+                    : "documents"}
+                </span>
+              )}
+
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="icon-btn flex-none"
+              aria-label={
+                theme === "dark" ? "Switch to light theme" : "Switch to dark theme"
+              }
+            >
+              {theme === "dark" ? (
+                <SunIcon className="h-4 w-4" />
+              ) : (
+                <MoonIcon className="h-4 w-4" />
+              )}
+            </button>
+          </header>
+
+          {activeId ? (
+            <ChatView
+              key={activeId}
+              messages={activeMessages}
+              thinking={thinking}
+              freshIds={freshIds.current}
+              onSourceClick={setSource}
+            />
+          ) : (
+            <Home
+              documents={documents}
+              onUpload={handleUpload}
+              onSuggestion={(text) => void handleSend(text)}
+            />
+          )}
+
+          <Composer
+            streaming={streaming}
+            usage={displayUsage}
+            canSend={!streaming && !ingesting}
+            model={model}
+            reasoning={reasoning}
+            persona={persona}
+            hasKey={byokVerified || !!byok}
+            onSend={(text) => void handleSend(text)}
+            onStop={handleStop}
+            onUpload={handleUpload}
+            onReasoningChange={handleReasoningChange}
+            onPersonaChange={handlePersonaChange}
+            onOpenSettings={() => setSettingsOpen(true)}
+          />
+        </main>
+
+        <SourcePanel source={source} onClose={() => setSource(null)} />
       </div>
-
-      {/* Right source panel — auto-expands when a source is selected (desktop) */}
-      {source && (
-        <div className="hidden w-80 flex-col border-l border-slate-200 bg-surface dark:border-slate-800 dark:bg-slate-900 xl:flex">
-          <SourcePanel source={source} onClose={() => setSource(null)} />
-        </div>
-      )}
-      {source && (
-        <div className="fixed inset-x-0 bottom-0 z-30 xl:hidden">
-          <SourcePanel source={source} onClose={() => setSource(null)} />
-        </div>
-      )}
 
       <SettingsPanel
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         email={auth.email}
         name={profile?.name ?? null}
+        hasKey={byokVerified || !!byok}
         onNameSave={handleNameSave}
+        onKeySave={handleKeySave}
+        onKeyClear={handleKeyClear}
+        onDocumentsChanged={refreshDocuments}
         onLogout={handleLogout}
       />
-
-      <PreferencesModal
-        open={prefsOpen}
-        onClose={() => setPrefsOpen(false)}
-        reasoning={reasoning}
-        persona={persona}
-        onReasoningChange={handleReasoningChange}
-        onPersonaChange={handlePersonaChange}
-      />
-
-      <LoginModal open={loginOpen} onClose={() => setLoginOpen(false)} />
-
-      <button
-        onClick={() => setSidebarOpen(true)}
-        className="fixed bottom-4 left-4 z-20 rounded-full bg-primary px-4 py-3 text-white shadow-float md:hidden"
-        title="Open conversations"
-      >
-        ☰
-      </button>
     </div>
   );
 }

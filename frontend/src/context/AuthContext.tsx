@@ -18,7 +18,8 @@ interface AuthState {
   email: string | null;
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
-  signup: (email: string, password: string) => Promise<void>;
+  /** Resolves false when the account needs email confirmation. */
+  signup: (email: string, password: string) => Promise<boolean>;
   logout: () => void;
 }
 
@@ -69,7 +70,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signup = useCallback(
     async (mail: string, password: string) => {
       const auth = await apiSignup(mail, password);
+      if (!auth.access_token) return false;
       apply(auth);
+      return true;
     },
     [apply]
   );

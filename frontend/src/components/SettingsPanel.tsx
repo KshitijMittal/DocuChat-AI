@@ -1,13 +1,20 @@
 import { useEffect, useState } from "react";
 import { deleteDocument, getDocuments } from "../lib/api";
 import type { DocumentItem } from "../lib/types";
+import { cn } from "../lib/cn";
+import { DialogShell } from "./dialogs";
+import { AlertIcon, CheckIcon, DocumentIcon, TrashIcon } from "./icons";
 
 interface Props {
   open: boolean;
   onClose: () => void;
   email: string | null;
   name: string | null;
+  hasKey: boolean;
   onNameSave: (value: string) => void;
+  onKeySave: (value: string) => Promise<boolean>;
+  onKeyClear: () => void;
+  onDocumentsChanged: () => void;
   onLogout: () => void;
 }
 
@@ -16,12 +23,21 @@ export default function SettingsPanel({
   onClose,
   email,
   name,
+  hasKey,
   onNameSave,
+  onKeySave,
+  onKeyClear,
+  onDocumentsChanged,
   onLogout
 }: Props) {
   const [nameValue, setNameValue] = useState(name ?? "");
+  const [keyInput, setKeyInput] = useState("");
+  const [verifying, setVerifying] = useState(false);
+  const [keyError, setKeyError] = useState<string | null>(null);
+  const [keySaved, setKeySaved] = useState(false);
   const [docs, setDocs] = useState<DocumentItem[]>([]);
   const [docsError, setDocsError] = useState<string | null>(null);
+  const [confirmDoc, setConfirmDoc] = useState<string | null>(null);
 
   useEffect(() => {
     setNameValue(name ?? "");
@@ -43,106 +59,196 @@ export default function SettingsPanel({
     };
   }, [open]);
 
-  async function removeDoc(doc: DocumentItem) {
-    if (!window.confirm(`Delete "${doc.filename}"? Its chunks are removed too.`)) {
-      return;
+  async function saveKey() {
+    const key = keyInput.trim();
+    if (!key) return;
+    setVerifying(true);
+    setKeyError(null);
+    const ok = await onKeySave(key);
+    setVerifying(false);
+    if (ok) {
+      setKeyInput("");
+      setKeySaved(true);
+      setTimeout(() => setKeySaved(false), 2000);
+    } else {
+      setKeyError("That key was rejected by Gemini. Check it and try again.");
     }
+  }
+
+  async function removeDoc(doc: DocumentItem) {
     try {
       await deleteDocument(doc.id);
       setDocs((prev) => prev.filter((d) => d.id !== doc.id));
       setDocsError(null);
+      onDocumentsChanged();
     } catch (err) {
       setDocsError((err as Error).message);
+    } finally {
+      setConfirmDoc(null);
     }
   }
 
-  if (!open) return null;
-
   return (
-    <div
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4"
-      onClick={onClose}
+    <DialogShell
+      open={open}
+      onOpenChange={(next) => !next && onClose()}
+      title="Settings"
+      description="Account, API key and your document library."
+      width="max-w-lg"
     >
-      <div
-        className="max-h-[85vh] w-full max-w-md overflow-y-auto rounded-card bg-surface p-6 shadow-float dark:bg-slate-900"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mb-6 flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-ink dark:text-white">
-            Settings
-          </h2>
-          <button
-            onClick={onClose}
-            className="rounded-input px-2 py-1 text-sm text-muted hover:bg-slate-100 dark:hover:bg-slate-800"
+      <div className="space-y-6">
+        <section>
+          <h3 className="label mb-2">Profile</h3>
+          <label
+            htmlFor="display-name"
+            className="mb-1 block text-xs text-ink-2"
           >
-            ✕
-          </button>
-        </div>
-
-        <section className="rounded-card border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/50">
-          <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted dark:text-slate-400">
-            My Profile
-          </h3>
-          <label className="mb-1 block text-xs text-muted dark:text-slate-400">
             Display name
           </label>
           <input
+            id="display-name"
             type="text"
             value={nameValue}
             placeholder="Your name"
             onChange={(e) => setNameValue(e.target.value)}
             onBlur={() => onNameSave(nameValue.trim())}
-            className="mb-3 w-full rounded-input border border-slate-300 bg-white px-2 py-1.5 text-sm text-ink placeholder:text-slate-300 focus:border-primary focus:outline-none dark:border-slate-600 dark:bg-slate-900 dark:text-white dark:placeholder:text-slate-600"
+            className="field"
           />
-          <div className="truncate text-xs text-muted dark:text-slate-400">
-            {email ?? "Not signed in"}
+          <div className="mt-2 flex items-center justify-between gap-3">
+            <span className="num truncate text-2xs text-ink-3">
+              {email ?? "Not signed in"}
+            </span>
+            <button
+              type="button"
+              onClick={onLogout}
+              className="btn btn-ghost h-8 flex-none px-2 text-xs"
+            >
+              Sign out
+            </button>
           </div>
-          <button
-            onClick={onLogout}
-            className="mt-3 w-full rounded-input border border-slate-300 px-3 py-1.5 text-sm text-muted hover:border-danger hover:text-danger dark:border-slate-600 dark:text-slate-300"
-          >
-            Sign out
-          </button>
         </section>
 
-        <section className="mt-4 rounded-card border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/50">
-          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted dark:text-slate-400">
-            My Documents
-          </h3>
+        <section className="border-t border-line pt-5">
+          <div className="mb-2 flex items-center justify-between">
+            <h3 className="label">API key</h3>
+            <span className="num text-2xs text-ink-3">
+              {hasKey ? "Set" : "Not set"}
+            </span>
+          </div>
+          <p className="mb-2 text-xs leading-relaxed text-ink-2">
+            Use your own Gemini key to bypass the shared rate limit. It is
+            stored on your profile and used only for your requests.
+          </p>
+          <div className="flex gap-2">
+            <input
+              type="password"
+              value={keyInput}
+              onChange={(e) => setKeyInput(e.target.value)}
+              placeholder={hasKey ? "Replace key" : "Paste a Gemini API key"}
+              aria-label="Gemini API key"
+              className="field"
+              autoComplete="off"
+            />
+            <button
+              type="button"
+              onClick={saveKey}
+              disabled={verifying || !keyInput.trim()}
+              className="btn btn-secondary flex-none"
+            >
+              {verifying ? "Verifying…" : "Verify"}
+            </button>
+          </div>
+
+          {keySaved && (
+            <p className="mt-2 flex items-center gap-1.5 text-xs text-success">
+              <CheckIcon className="h-3.5 w-3.5" />
+              Key verified and saved.
+            </p>
+          )}
+          {keyError && (
+            <p className="mt-2 flex items-start gap-1.5 text-xs text-danger">
+              <AlertIcon className="mt-px h-3.5 w-3.5 flex-none" />
+              {keyError}
+            </p>
+          )}
+          {hasKey && !keySaved && (
+            <button
+              type="button"
+              onClick={() => {
+                onKeyClear();
+                setKeyError(null);
+              }}
+              className="mt-2 text-xs text-ink-3 underline underline-offset-2 hover:text-danger"
+            >
+              Remove stored key
+            </button>
+          )}
+        </section>
+
+        <section className="border-t border-line pt-5">
+          <div className="mb-2 flex items-baseline justify-between">
+            <h3 className="label">Documents</h3>
+            <span className="num text-2xs text-ink-3">{docs.length}</span>
+          </div>
+
           {docsError && (
             <p className="mb-2 text-xs text-danger">{docsError}</p>
           )}
           {docs.length === 0 && !docsError && (
-            <p className="text-xs text-muted dark:text-slate-400">
-              No documents yet. Attach a PDF in a chat to add one.
+            <p className="text-xs leading-relaxed text-ink-2">
+              No documents yet. Attach a PDF from a conversation to add one.
             </p>
           )}
-          <ul className="space-y-2">
+
+          <ul className="divide-y divide-line rounded-lg border border-line">
             {docs.map((doc) => (
               <li
                 key={doc.id}
-                className="flex items-center justify-between gap-2 rounded-input border border-slate-200 bg-white px-2 py-1.5 dark:border-slate-700 dark:bg-slate-900"
+                className="flex items-center gap-2 px-3 py-2"
               >
-                <div className="min-w-0">
-                  <div className="truncate text-sm text-ink dark:text-white">
-                    {doc.filename}
-                  </div>
-                  <div className="text-[11px] text-muted dark:text-slate-400">
-                    {doc.total_pages} pages · {doc.total_chunks} chunks
-                  </div>
+                <DocumentIcon className="h-3.5 w-3.5 flex-none text-ink-3" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs text-ink">{doc.filename}</p>
+                  <p className="num text-2xs text-ink-3">
+                    {doc.total_pages} pp · {doc.total_chunks} ch
+                  </p>
                 </div>
-                <button
-                  onClick={() => removeDoc(doc)}
-                  title={`Delete ${doc.filename}`}
-                  className="flex-none rounded-input px-2 py-1 text-xs text-muted hover:bg-danger/10 hover:text-danger dark:text-slate-300"
-                >
-                  ✕
-                </button>
+
+                {confirmDoc === doc.id ? (
+                  <div className="flex flex-none items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDoc(null)}
+                      className="btn btn-ghost h-7 px-2 text-2xs"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void removeDoc(doc)}
+                      className="btn h-7 bg-danger px-2 text-2xs text-white hover:bg-danger/90"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDoc(doc.id)}
+                    aria-label={`Delete ${doc.filename}`}
+                    className={cn(
+                      "icon-btn h-7 w-7 flex-none",
+                      "hover:bg-danger/10 hover:text-danger"
+                    )}
+                  >
+                    <TrashIcon className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </li>
             ))}
           </ul>
         </section>
       </div>
-    </div>
+    </DialogShell>
   );
 }

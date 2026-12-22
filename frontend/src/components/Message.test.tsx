@@ -18,7 +18,11 @@ function assistantMessage(overrides: Partial<ChatMessage> = {}): ChatMessage {
 describe("Message", () => {
   it("renders citation markers as superscript elements", () => {
     const { container } = render(
-      <Message message={assistantMessage()} onSourceClick={() => {}} />
+      <Message
+        message={assistantMessage()}
+        entrance={false}
+        onSourceClick={() => {}}
+      />
     );
 
     const cite = container.querySelector("sup.cite");
@@ -28,28 +32,56 @@ describe("Message", () => {
     expect(container.textContent).not.toContain("<sup");
   });
 
+  it("moves trailing punctuation in front of the citation marker", () => {
+    const { container } = render(
+      <Message
+        message={assistantMessage({ content: "It grew [1]." })}
+        entrance={false}
+        onSourceClick={() => {}}
+      />
+    );
+
+    expect(container.querySelector(".prose-answer")?.textContent).toBe(
+      "It grew.[1]"
+    );
+  });
+
   it("renders user messages verbatim", () => {
     render(
       <Message
         message={{ id: "u1", role: "user", content: "what is X?" }}
+        entrance={false}
         onSourceClick={() => {}}
       />
     );
     expect(screen.getByText("what is X?")).toBeInTheDocument();
   });
 
-  it("reveals sources and reports the clicked one", () => {
+  it("lists sources and reports the clicked one", () => {
     const onSourceClick = vi.fn();
     render(
       <Message
         message={assistantMessage({ sources: [source] })}
+        entrance={false}
         onSourceClick={onSourceClick}
       />
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /show sources \(1\)/i }));
     fireEvent.click(screen.getByRole("button", { name: /report\.pdf/i }));
 
     expect(onSourceClick).toHaveBeenCalledWith(source);
+  });
+
+  it("shows the source ledger with page and score", () => {
+    render(
+      <Message
+        message={assistantMessage({ sources: [source] })}
+        entrance={false}
+        onSourceClick={() => {}}
+      />
+    );
+
+    expect(screen.getByText("p.3")).toBeInTheDocument();
+    expect(screen.getByText("0.87")).toBeInTheDocument();
   });
 });

@@ -1,49 +1,80 @@
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import type { ChatMessage, Source } from "../lib/types";
 import Message from "./Message";
 
 interface Props {
   messages: ChatMessage[];
   thinking: boolean;
+  freshIds: Set<string>;
   onSourceClick: (source: Source) => void;
 }
 
 export default function ChatView({
   messages,
   thinking,
+  freshIds,
   onSourceClick
 }: Props) {
-  const endRef = useRef<HTMLDivElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const stickRef = useRef(true);
 
-  useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !stickRef.current) return;
+    el.scrollTop = el.scrollHeight;
+  }, [messages, thinking]);
+
+  function onScroll() {
+    const el = scrollRef.current;
+    if (!el) return;
+    stickRef.current =
+      el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+  }
+
+  const empty = messages.length === 0 && !thinking;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
-        {messages.length === 0 && (
-          <div className="flex h-full flex-col items-center justify-center text-center text-muted dark:text-slate-400">
-            <div className="text-lg font-medium text-ink dark:text-white">
+    <div
+      ref={scrollRef}
+      onScroll={onScroll}
+      className="flex min-h-0 flex-1 flex-col overflow-y-auto"
+    >
+      {/* mt-auto docks a short transcript above the composer instead of
+          stranding it under the header. It resolves to 0 once content overflows. */}
+      <div
+        className={`mx-auto w-full max-w-[720px] px-5 py-8 sm:px-6 ${
+          empty ? "" : "mt-auto"
+        }`}
+      >
+        {empty ? (
+          <div className="flex flex-col items-center py-28 text-center">
+            <div className="rule-ticks w-16 opacity-40" aria-hidden="true" />
+            <p className="mt-4 text-md text-ink-2">
               Ask anything about this document.
-            </div>
-            <p className="mt-1 text-sm">
-              Start chatting, or upload a PDF to get cited answers.
+            </p>
+            <p className="mt-1 text-xs text-ink-3">
+              Answers arrive with page-level footnotes.
             </p>
           </div>
-        )}
+        ) : (
+          <div className="flex flex-col gap-6">
+            {messages.map((m) => (
+              <Message
+                key={m.id}
+                message={m}
+                entrance={freshIds.has(m.id)}
+                onSourceClick={onSourceClick}
+              />
+            ))}
 
-        {messages.map((m) => (
-          <Message key={m.id} message={m} onSourceClick={onSourceClick} />
-        ))}
-
-        {thinking && (
-          <div className="px-1 text-xs text-muted dark:text-slate-400">
-            🔍 Searching sources…
+            {thinking && (
+              <div className="flex items-center gap-2">
+                <span className="signal-dot" />
+                <span className="label">Retrieving sources</span>
+              </div>
+            )}
           </div>
         )}
-
-        <div ref={endRef} />
       </div>
     </div>
   );

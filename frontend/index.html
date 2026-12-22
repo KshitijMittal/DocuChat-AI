@@ -1,9 +1,30 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta
+      name="description"
+      content="DocuChat AI — private, cited answers over your PDFs. Hybrid retrieval, page-accurate footnotes."
+    />
+    <meta name="theme-color" content="#090a0b" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f4f5f3" media="(prefers-color-scheme: light)" />
     <title>DocuChat AI</title>
+    <script>
+      // Apply the theme before first paint so light-mode users never see a dark flash.
+      (function () {
+        try {
+          var stored = localStorage.getItem("dc_theme");
+          var dark = stored
+            ? stored === "dark"
+            : !window.matchMedia("(prefers-color-scheme: light)").matches;
+          document.documentElement.classList.toggle("dark", dark);
+          document.documentElement.style.colorScheme = dark ? "dark" : "light";
+        } catch (e) {
+          document.documentElement.classList.add("dark");
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
