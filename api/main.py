@@ -16,10 +16,12 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from api.config import settings
-from api.routers import auth, chat, conversations, documents, profile, usage
-
+# Load .env before importing config, which snapshots os.environ at import time.
 load_dotenv()
+
+from api.config import settings  # noqa: E402
+from api.routers import auth, chat, conversations, documents, profile, usage  # noqa: E402
+
 
 app = FastAPI(
     title="DocuChat AI API",
