@@ -53,10 +53,10 @@ async def delete_document(
     document_id: str,
     user: dict = Depends(require_auth),
 ):
-    # Listing the caller's own documents doubles as the ownership check (RLS
-    # guards the write too) and gives us the storage path to clean up.
-    docs = await asyncio.to_thread(crud.get_documents, user["user_id"])
-    doc = next((d for d in docs if d["id"] == document_id), None)
+    # RLS scopes the lookup to the caller, so a miss is either an unknown id
+    # or someone else's document; both are a 404. The row also carries the
+    # storage path the listing deliberately omits.
+    doc = await asyncio.to_thread(crud.get_document, document_id)
     if doc is None:
         raise HTTPException(
             status_code=404, detail="Document not found or access denied."

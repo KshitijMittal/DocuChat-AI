@@ -61,6 +61,20 @@ def get_documents(user_id: str) -> List[dict]:
     return cast(List[dict], result.data)
 
 
+def get_document(document_id: str) -> Optional[dict]:
+    """Return one of the caller's documents with its storage path, or None."""
+    supabase = get_user_supabase()
+    result = (
+        supabase.table("documents")
+        .select("id,storage_path")
+        .eq("id", document_id)
+        .limit(1)
+        .execute()
+    )
+    rows = result.data or []
+    return cast(Optional[dict], rows[0] if rows else None)
+
+
 def delete_document(document_id: str) -> None:
     """Delete a document and its chunks (CASCADE), and drop it from any
     conversation that referenced it - otherwise that chat searches a dead id

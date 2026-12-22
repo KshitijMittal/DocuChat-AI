@@ -14,7 +14,7 @@ USER = {"user_id": "u1", "email": "e@x", "token": "t"}
 
 class TestListDocuments(unittest.IsolatedAsyncioTestCase):
     async def test_returns_only_the_callers_documents(self) -> None:
-        rows = [{"id": "d1", "filename": "a.pdf", "storage_path": "u1/a.pdf"}]
+        rows = [{"id": "d1", "filename": "a.pdf"}]
         with patch.object(
             documents.crud, "get_documents", return_value=rows
         ) as get_documents:
@@ -26,11 +26,14 @@ class TestListDocuments(unittest.IsolatedAsyncioTestCase):
 
 class TestDeleteDocument(unittest.IsolatedAsyncioTestCase):
     async def test_removes_row_and_storage_object(self) -> None:
-        rows = [{"id": "d1", "storage_path": "u1/a.pdf"}]
         supabase = MagicMock()
 
         with (
-            patch.object(documents.crud, "get_documents", return_value=rows),
+            patch.object(
+                documents.crud,
+                "get_document",
+                return_value={"id": "d1", "storage_path": "u1/a.pdf"},
+            ) as get_document,
             patch.object(documents.crud, "delete_document") as delete_document,
             patch.object(
                 documents.database, "get_user_supabase", return_value=supabase
@@ -38,6 +41,7 @@ class TestDeleteDocument(unittest.IsolatedAsyncioTestCase):
         ):
             result = await documents.delete_document("d1", user=USER)
 
+        get_document.assert_called_once_with("d1")
         delete_document.assert_called_once_with("d1")
         supabase.storage.from_.assert_called_once_with("documents")
         supabase.storage.from_.return_value.remove.assert_called_once_with(
@@ -47,7 +51,7 @@ class TestDeleteDocument(unittest.IsolatedAsyncioTestCase):
 
     async def test_unknown_document_is_404_and_untouched(self) -> None:
         with (
-            patch.object(documents.crud, "get_documents", return_value=[]),
+            patch.object(documents.crud, "get_document", return_value=None),
             patch.object(documents.crud, "delete_document") as delete_document,
         ):
             with self.assertRaises(HTTPException) as caught:
@@ -57,11 +61,14 @@ class TestDeleteDocument(unittest.IsolatedAsyncioTestCase):
         delete_document.assert_not_called()
 
     async def test_missing_storage_path_skips_storage(self) -> None:
-        rows = [{"id": "d1", "storage_path": None}]
         supabase = MagicMock()
 
         with (
-            patch.object(documents.crud, "get_documents", return_value=rows),
+            patch.object(
+                documents.crud,
+                "get_document",
+                return_value={"id": "d1", "storage_path": None},
+            ),
             patch.object(documents.crud, "delete_document"),
             patch.object(
                 documents.database, "get_user_supabase", return_value=supabase
@@ -72,12 +79,15 @@ class TestDeleteDocument(unittest.IsolatedAsyncioTestCase):
         supabase.storage.from_.assert_not_called()
 
     async def test_storage_failure_does_not_fail_the_request(self) -> None:
-        rows = [{"id": "d1", "storage_path": "u1/a.pdf"}]
         supabase = MagicMock()
         supabase.storage.from_.return_value.remove.side_effect = RuntimeError("boom")
 
         with (
-            patch.object(documents.crud, "get_documents", return_value=rows),
+            patch.object(
+                documents.crud,
+                "get_document",
+                return_value={"id": "d1", "storage_path": "u1/a.pdf"},
+            ),
             patch.object(documents.crud, "delete_document"),
             patch.object(
                 documents.database, "get_user_supabase", return_value=supabase
@@ -86,6 +96,38 @@ class TestDeleteDocument(unittest.IsolatedAsyncioTestCase):
             result = await documents.delete_document("d1", user=USER)
 
         self.assertEqual(result, {"ok": True})
+
+
+class TestGetDocumentLookup(unittest.TestCase):
+    def test_selects_storage_path_for_one_id(self) -> None:
+        query = MagicMock()
+        query.select.return_value = query
+        query.eq.return_value = query
+        query.limit.return_value = query
+        query.execute.return_value = MagicMock(
+            data=[{"id": "d1", "storage_path": "u1/a.pdf"}]
+        )
+
+        with patch.object(documents.crud, "get_user_supabase") as client:
+            client.return_value.table.return_value = query
+            row = documents.crud.get_document("d1")
+
+        self.assertEqual(row, {"id": "d1", "storage_path": "u1/a.pdf"})
+        query.select.assert_called_once_with("id,storage_path")
+        query.eq.assert_called_once_with("id", "d1")
+
+    def test_returns_none_when_no_row_matches(self) -> None:
+        query = MagicMock()
+        query.select.return_value = query
+        query.eq.return_value = query
+        query.limit.return_value = query
+        query.execute.return_value = MagicMock(data=[])
+
+        with patch.object(documents.crud, "get_user_supabase") as client:
+            client.return_value.table.return_value = query
+            row = documents.crud.get_document("missing")
+
+        self.assertIsNone(row)
 
 
 if __name__ == "__main__":
