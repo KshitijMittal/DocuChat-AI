@@ -96,7 +96,7 @@ export default function Sidebar({
           <button
             type="button"
             onClick={onClose}
-            className="icon-btn h-8 w-8"
+            className="icon-btn -mr-2"
             aria-label="Close conversations"
           >
             <CloseIcon className="h-4 w-4" />

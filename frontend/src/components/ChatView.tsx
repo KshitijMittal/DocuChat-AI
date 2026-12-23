@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ChatMessage, Source } from "../lib/types";
 import Message from "./Message";
 
@@ -33,12 +33,32 @@ export default function ChatView({
 
   const empty = messages.length === 0 && !thinking;
 
+  // Screen-reader status: retrieval, then stream start, then the final answer.
+  // Deliberately not per-token — a live region on streaming text is unusable.
+  const last = messages[messages.length - 1];
+  const streaming = !!last && last.role === "assistant" && !!last.streaming;
+  const finalText =
+    last && last.role === "assistant" && !last.streaming
+      ? last.error || last.content
+      : "";
+  const [announcement, setAnnouncement] = useState("");
+
+  useEffect(() => {
+    if (thinking) setAnnouncement("Retrieving sources");
+    else if (streaming) setAnnouncement("Answer streaming");
+    else if (finalText) setAnnouncement(`Answer complete. ${finalText}`);
+    else setAnnouncement("");
+  }, [thinking, streaming, finalText]);
+
   return (
     <div
       ref={scrollRef}
       onScroll={onScroll}
       className="flex min-h-0 flex-1 flex-col overflow-y-auto"
     >
+      <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+        {announcement}
+      </p>
       {/* mt-auto docks a short transcript above the composer instead of
           stranding it under the header. It resolves to 0 once content overflows. */}
       <div

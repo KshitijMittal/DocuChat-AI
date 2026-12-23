@@ -13,7 +13,6 @@ interface Props {
   streaming: boolean;
   usage: Usage | null;
   canSend: boolean;
-  model: string;
   reasoning: Reasoning;
   persona: Persona;
   hasKey: boolean;
@@ -64,7 +63,6 @@ export default function Composer({
   streaming,
   usage,
   canSend,
-  model,
   reasoning,
   persona,
   hasKey,
@@ -181,7 +179,6 @@ export default function Composer({
             </button>
 
             <ModelMenu
-              model={model}
               reasoning={reasoning}
               persona={persona}
               hasKey={hasKey}

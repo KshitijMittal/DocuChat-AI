@@ -1,4 +1,10 @@
-import { useEffect, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject
+} from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { cn } from "../lib/cn";
 
@@ -44,7 +50,7 @@ export function DialogShell({
               )}
             </div>
             <Dialog.Close
-              className="icon-btn -mr-1 -mt-1 h-7 w-7"
+              className="icon-btn -mr-2 -mt-2"
               aria-label="Close dialog"
             >
               <span aria-hidden="true" className="text-[15px] leading-none">
@@ -54,6 +60,53 @@ export function DialogShell({
           </div>
           <div className="mt-4">{children}</div>
           {footer && <div className="mt-5 flex justify-end gap-2">{footer}</div>}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+interface DrawerProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  children: ReactNode;
+  returnFocusRef?: RefObject<HTMLElement | null>;
+}
+
+/** Off-canvas navigation drawer: Radix supplies the modal focus trap,
+ *  aria-modal and Esc handling; focus returns to the opener on close. */
+export function DrawerShell({
+  open,
+  onOpenChange,
+  title,
+  children,
+  returnFocusRef
+}: DrawerProps) {
+  const wasOpen = useRef(false);
+
+  useEffect(() => {
+    if (open) {
+      wasOpen.current = true;
+      return;
+    }
+    if (wasOpen.current) {
+      wasOpen.current = false;
+      returnFocusRef?.current?.focus();
+    }
+  }, [open, returnFocusRef]);
+
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="overlay fixed inset-0 z-40 bg-black/60 lg:hidden" />
+        <Dialog.Content
+          aria-modal="true"
+          aria-describedby={undefined}
+          className="drawer fixed inset-y-0 left-0 z-50 w-[264px] bg-surface lg:hidden"
+        >
+          <Dialog.Title className="sr-only">{title}</Dialog.Title>
+          {children}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

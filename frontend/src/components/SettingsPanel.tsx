@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { deleteDocument, getDocuments } from "../lib/api";
 import type { DocumentItem } from "../lib/types";
-import { cn } from "../lib/cn";
 import { DialogShell } from "./dialogs";
 import { AlertIcon, CheckIcon, DocumentIcon, TrashIcon } from "./icons";
 
@@ -99,10 +98,7 @@ export default function SettingsPanel({
       <div className="space-y-6">
         <section>
           <h3 className="label mb-2">Profile</h3>
-          <label
-            htmlFor="display-name"
-            className="mb-1 block text-xs text-ink-2"
-          >
+          <label htmlFor="display-name" className="label mb-1 block">
             Display name
           </label>
           <input
@@ -121,7 +117,7 @@ export default function SettingsPanel({
             <button
               type="button"
               onClick={onLogout}
-              className="btn btn-ghost h-8 flex-none px-2 text-xs"
+              className="btn btn-ghost flex-none px-2 text-xs"
             >
               Sign out
             </button>
@@ -178,7 +174,7 @@ export default function SettingsPanel({
                 onKeyClear();
                 setKeyError(null);
               }}
-              className="mt-2 text-xs text-ink-3 underline underline-offset-2 hover:text-danger"
+              className="mt-1 inline-flex min-h-10 items-center text-xs text-ink-3 underline underline-offset-2 hover:text-danger"
             >
               Remove stored key
             </button>
@@ -187,8 +183,10 @@ export default function SettingsPanel({
 
         <section className="border-t border-line pt-5">
           <div className="mb-2 flex items-baseline justify-between">
-            <h3 className="label">Documents</h3>
-            <span className="num text-2xs text-ink-3">{docs.length}</span>
+            <h3 className="label">Document library</h3>
+            <span className="num text-2xs text-ink-3">
+              {docs.length} {docs.length === 1 ? "doc" : "docs"}
+            </span>
           </div>
 
           {docsError && (
@@ -219,14 +217,14 @@ export default function SettingsPanel({
                     <button
                       type="button"
                       onClick={() => setConfirmDoc(null)}
-                      className="btn btn-ghost h-7 px-2 text-2xs"
+                      className="btn btn-ghost px-2 text-2xs"
                     >
                       Cancel
                     </button>
                     <button
                       type="button"
                       onClick={() => void removeDoc(doc)}
-                      className="btn h-7 bg-danger px-2 text-2xs text-white hover:bg-danger/90"
+                      className="btn bg-danger px-2 text-2xs text-white hover:bg-danger/90"
                     >
                       Remove
                     </button>
@@ -236,10 +234,7 @@ export default function SettingsPanel({
                     type="button"
                     onClick={() => setConfirmDoc(doc.id)}
                     aria-label={`Delete ${doc.filename}`}
-                    className={cn(
-                      "icon-btn h-7 w-7 flex-none",
-                      "hover:bg-danger/10 hover:text-danger"
-                    )}
+                    className="icon-btn hover:bg-danger/10 hover:text-danger"
                   >
                     <TrashIcon className="h-3.5 w-3.5" />
                   </button>

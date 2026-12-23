@@ -20,7 +20,7 @@ function Body({ source, onClose }: { source: Source; onClose: () => void }) {
         <button
           type="button"
           onClick={onClose}
-          className="icon-btn -mr-1.5 h-7 w-7"
+          className="icon-btn -mr-2"
           aria-label="Close source panel"
         >
           <CloseIcon className="h-4 w-4" />

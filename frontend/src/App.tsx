@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useReducedMotion } from "motion/react";
 import { useAuth } from "./context/AuthContext";
 import {
   createConversation,
@@ -34,6 +34,7 @@ import Composer from "./components/Composer";
 import SourcePanel from "./components/SourcePanel";
 import SettingsPanel from "./components/SettingsPanel";
 import Landing from "./components/Landing";
+import { DrawerShell } from "./components/dialogs";
 import { MenuIcon, MoonIcon, SunIcon } from "./components/icons";
 
 const INGESTION_STEPS = [
@@ -90,9 +91,6 @@ export default function App() {
     loadJSON<string[]>("dc_pinned", [])
   );
 
-  const [model] = useState<string>(
-    () => localStorage.getItem("dc_model") ?? "gemini-3.6-flash"
-  );
   const [reasoning, setReasoning] = useState<Reasoning>(
     () => (localStorage.getItem("dc_reasoning") as Reasoning) ?? "Balanced"
   );
@@ -113,6 +111,7 @@ export default function App() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
 
+  const menuButtonRef = useRef<HTMLButtonElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const activeReplyRef = useRef<{ convId: string; msgId: string } | null>(null);
   // Ids appended during this session, so restored history never re-animates.
@@ -648,41 +647,20 @@ export default function App() {
         <Sidebar {...sidebarProps} />
       </div>
 
-      <AnimatePresence initial={false}>
-        {sidebarOpen && (
-          <div className="fixed inset-0 z-40 lg:hidden">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.16 }}
-              onClick={() => setSidebarOpen(false)}
-              className="absolute inset-0 bg-black/60"
-            />
-            <motion.div
-              initial={reduce ? false : { x: "-100%" }}
-              animate={{ x: 0 }}
-              exit={reduce ? { opacity: 0 } : { x: "-100%" }}
-              transition={
-                reduce
-                  ? { duration: 0 }
-                  : { type: "spring", stiffness: 400, damping: 40 }
-              }
-              className="relative h-full w-[264px] bg-surface"
-            >
-              <Sidebar
-                {...sidebarProps}
-                onClose={() => setSidebarOpen(false)}
-              />
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+      <DrawerShell
+        open={sidebarOpen}
+        onOpenChange={setSidebarOpen}
+        title="Conversations"
+        returnFocusRef={menuButtonRef}
+      >
+        <Sidebar {...sidebarProps} onClose={() => setSidebarOpen(false)} />
+      </DrawerShell>
 
       <div className="flex min-w-0 flex-1">
         <main className="flex min-w-0 flex-1 flex-col">
           <header className="flex h-14 flex-none items-center gap-2 border-b border-line bg-surface px-3 sm:px-4">
             <button
+              ref={menuButtonRef}
               type="button"
               onClick={() => setSidebarOpen(true)}
               className="icon-btn lg:hidden"
@@ -709,8 +687,8 @@ export default function App() {
                 <span className="label hidden flex-none sm:block">
                   {activeConversation.document_ids.length}{" "}
                   {activeConversation.document_ids.length === 1
-                    ? "document"
-                    : "documents"}
+                    ? "doc in chat"
+                    : "docs in chat"}
                 </span>
               )}
 
@@ -750,7 +728,6 @@ export default function App() {
             streaming={streaming}
             usage={displayUsage}
             canSend={!streaming && !ingesting}
-            model={model}
             reasoning={reasoning}
             persona={persona}
             hasKey={byokVerified || !!byok}

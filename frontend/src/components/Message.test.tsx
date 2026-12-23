@@ -41,9 +41,24 @@ describe("Message", () => {
       />
     );
 
-    expect(container.querySelector(".prose-answer")?.textContent).toBe(
-      "It grew.[1]"
+    expect(
+      container.querySelector(".prose-answer")?.textContent?.replace(/\u2060/g, "")
+    ).toBe("It grew.[1]");
+  });
+
+  it("glues the citation to the preceding word with a word joiner", () => {
+    const { container } = render(
+      <Message
+        message={assistantMessage({
+          content: "Revenue rose year on year [1]."
+        })}
+        entrance={false}
+        onSourceClick={() => {}}
+      />
     );
+
+    const cite = container.querySelector("sup.cite");
+    expect(cite?.previousSibling?.textContent).toMatch(/\.\u2060$/);
   });
 
   it("renders user messages verbatim", () => {

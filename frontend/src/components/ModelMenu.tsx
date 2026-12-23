@@ -7,9 +7,8 @@ import {
   ModelIcon
 } from "./icons";
 
-const MODELS: { id: string; label: string }[] = [
-  { id: "gemini-3.6-flash", label: "gemini-3.6-flash" }
-];
+// Single fixed backend model; shown as static context, not a selector.
+const MODEL_LABEL = "gemini-3.6-flash";
 
 const REASONING: { value: Reasoning; hint: string }[] = [
   { value: "Strict", hint: "Only what the sources say" },
@@ -24,7 +23,6 @@ const PERSONAS: { value: Persona; hint: string }[] = [
 ];
 
 interface Props {
-  model: string;
   reasoning: Reasoning;
   persona: Persona;
   hasKey: boolean;
@@ -49,7 +47,6 @@ function Row({
 }
 
 export default function ModelMenu({
-  model,
   reasoning,
   persona,
   hasKey,
@@ -67,7 +64,7 @@ export default function ModelMenu({
         >
           <ModelIcon className="h-3.5 w-3.5 flex-none" strokeWidth={1.75} />
           <span className="num hidden text-[11.5px] sm:inline">
-            {MODELS.find((m) => m.id === model)?.label ?? model}
+            {MODEL_LABEL}
           </span>
           <ChevronDownIcon className="h-3.5 w-3.5 flex-none text-ink-3" />
         </button>
@@ -84,26 +81,7 @@ export default function ModelMenu({
               "var(--radix-dropdown-menu-content-transform-origin)"
           }}
         >
-          <p className="label px-2 pb-1 pt-1.5">Model</p>
-          <DropdownMenu.RadioGroup value={model}>
-            {MODELS.map((m) => (
-              <DropdownMenu.RadioItem
-                key={m.id}
-                value={m.id}
-                className="menu-item"
-              >
-                <ModelIcon className="h-3.5 w-3.5 flex-none" strokeWidth={1.75} />
-                <span className="num flex-1 text-[11.5px]">{m.label}</span>
-                <DropdownMenu.ItemIndicator>
-                  <CheckIcon className="h-3.5 w-3.5 text-accent-text" />
-                </DropdownMenu.ItemIndicator>
-              </DropdownMenu.RadioItem>
-            ))}
-          </DropdownMenu.RadioGroup>
-
-          <DropdownMenu.Separator className="my-1.5 h-px bg-line" />
-
-          <p className="label px-2 pb-1">Reasoning</p>
+          <p className="label px-2 pb-1.5 pt-1">Reasoning</p>
           <DropdownMenu.RadioGroup
             value={reasoning}
             onValueChange={(v) => onReasoningChange(v as Reasoning)}

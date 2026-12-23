@@ -65,7 +65,10 @@ function preProcess(content: string): string {
     .replace(/(\s*\[\d+\])+\s*([.,;:!?])/g, (_m, run: string, punct: string) =>
       punct + run.replace(/\s+/g, "")
     )
-    .replace(/\s+\[(\d+)\]/g, "[$1]");
+    .replace(/\s+\[(\d+)\]/g, "[$1]")
+    // Word joiner binds the marker to the preceding word so narrow lines
+    // never orphan a citation at the start of the next line.
+    .replace(/\[(\d+)\]/g, "\u2060[$1]");
 }
 
 export default function Message({ message, entrance, onSourceClick }: Props) {
@@ -154,7 +157,7 @@ export default function Message({ message, entrance, onSourceClick }: Props) {
               key={s.index}
               type="button"
               onClick={() => onSourceClick(s)}
-              className="flex w-full items-center gap-3 border-b border-line px-3 py-2 text-left transition-colors last:border-b-0 hover:bg-surface-2"
+              className="flex min-h-10 w-full items-center gap-3 border-b border-line px-3 py-2 text-left transition-colors last:border-b-0 hover:bg-surface-2"
             >
               <span className="num w-6 flex-none text-2xs text-accent-text">
                 [{s.index}]
@@ -179,7 +182,7 @@ export default function Message({ message, entrance, onSourceClick }: Props) {
             type="button"
             onClick={copyAnswer}
             className={cn(
-              "btn btn-ghost h-7 gap-1.5 px-2 text-xs",
+              "btn btn-ghost gap-1.5 px-2 text-xs",
               copied && "text-accent-text"
             )}
           >

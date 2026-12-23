@@ -108,7 +108,7 @@ export default function Landing() {
                   setNotice(null);
                 }}
                 className={cn(
-                  "h-8 flex-1 rounded text-xs font-medium transition-colors",
+                  "h-10 flex-1 rounded text-xs font-medium transition-colors",
                   mode === value
                     ? "bg-surface text-ink shadow-sm"
                     : "text-ink-2 hover:text-ink"

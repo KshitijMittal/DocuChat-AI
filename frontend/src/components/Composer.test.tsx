@@ -6,7 +6,6 @@ const baseProps = {
   streaming: false,
   usage: null,
   canSend: true,
-  model: "gemini-3.6-flash",
   reasoning: "Balanced" as const,
   persona: "Friendly" as const,
   hasKey: false,
