@@ -1,9 +1,17 @@
 # 📚 DocuChat-AI
 
-A professional, multi-tenant **Retrieval-Augmented Generation (RAG)** platform for chatting with PDFs. DocuChat-AI combines hybrid search (vector + keyword, fused with Reciprocal Rank Fusion) and Google Gemini to deliver accurate, **cited** answers — with per-user document isolation, conversation history, and a Bring-Your-Own-Key (BYOK) model for $0-infrastructure operation.
+[![CI](https://github.com/KshitijMittal/DocuChat-AI/actions/workflows/ci.yml/badge.svg)](https://github.com/KshitijMittal/DocuChat-AI/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/KshitijMittal/DocuChat-AI/branch/main/graph/badge.svg)](https://codecov.io/gh/KshitijMittal/DocuChat-AI)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> Architecture, phases, and schema are fully specified in [`docs/`](docs/):
+A multi-tenant **Retrieval-Augmented Generation (RAG)** platform for chatting with PDFs. DocuChat-AI combines hybrid search (vector + keyword, fused with Reciprocal Rank Fusion) and Google Gemini to deliver accurate, **cited** answers — with per-user document isolation, conversation history, and a Bring-Your-Own-Key (BYOK) model for $0-infrastructure operation.
+
+> Full product and technical specifications live in [`docs/`](docs/):
 > PRD · TRD · Implementation Plan · App Flow · Backend Schema · UI/UX Brief.
+> Design tokens and rationale are in [`DESIGN.md`](DESIGN.md).
+> The v1.0.0 release checklist is in [`docs/release-v1.0.0.md`](docs/release-v1.0.0.md).
+
+**Live demo:** not deployed yet — see [Deploy to Hugging Face Spaces](#-deploy-to-hugging-face-spaces). The Space URL is added here once the Space exists.
 
 ---
 
@@ -17,20 +25,57 @@ A professional, multi-tenant **Retrieval-Augmented Generation (RAG)** platform f
 - **BYOK + Personas** — supply your own Gemini key; choose Formal/Friendly/Minimalist persona and Strict/Balanced/Creative reasoning.
 - **Live Usage Meters** — TPM / RPM / RPD progress bars in the composer.
 - **Zero-Cost Hosting** — Hugging Face Spaces + Supabase free tier, kept awake by a heartbeat pinger.
+- **Opt-in Observability** — Sentry stays completely off unless a DSN is configured; coverage is uploaded to Codecov in CI.
 
 ---
 
 ## 🧱 Tech Stack
 
-| Component      | Technology                                      |
-| -------------- | ----------------------------------------------- |
-| Frontend       | React 18 + TypeScript + Vite + Tailwind CSS     |
-| Backend        | FastAPI (Python 3.11) — REST + SSE              |
-| LLM / Embeddings | Google Gemini (`gemini-3.6-flash`, `gemini-embedding-001`) |
-| Database       | Supabase (PostgreSQL + pgvector)                |
-| PDF / Chunking | PyMuPDF + LangChain text splitters              |
-| Streaming      | Server-Sent Events (SSE)                         |
-| Deployment     | Single Docker container → Hugging Face Spaces   |
+| Component        | Technology                                                   |
+| ---------------- | ------------------------------------------------------------ |
+| Frontend         | React 18 + TypeScript + Vite + Tailwind CSS (hand-rolled UI) |
+| Backend          | FastAPI (Python 3.11) — REST + SSE                           |
+| LLM / Embeddings | Google Gemini (`gemini-3.6-flash`, `gemini-embedding-001`)   |
+| Database         | Supabase (PostgreSQL + pgvector + Storage)                   |
+| PDF / Chunking   | PyMuPDF + LangChain text splitters                           |
+| Streaming        | Server-Sent Events (SSE)                                     |
+| Observability    | Optional Sentry (API, SPA, heartbeat cron) + Codecov         |
+| Deployment       | Single Docker container → Hugging Face Spaces                |
+
+---
+
+## 🏗️ Architecture
+
+```mermaid
+flowchart LR
+    Browser["React SPA<br/>(Vite build)"] -->|"REST + SSE<br/>Bearer JWT"| API["FastAPI<br/>single container"]
+    Browser -.->|"GET /config"| API
+    API -->|"Auth / JWT"| Auth["Supabase Auth"]
+    API -->|"user-scoped client<br/>(RLS)"| DB[("Supabase Postgres<br/>pgvector + FTS")]
+    API -->|"upload / download"| Storage[("Supabase Storage")]
+    API -->|"embed + generate"| Gemini["Google Gemini API"]
+    API -. "optional errors" .-> Sentry["Sentry"]
+    Browser -. "optional errors" .-> Sentry
+    HB["GitHub Actions<br/>heartbeat cron"] -->|"/health"| API
+    HB -->|"keep-alive"| DB
+    HB -. "optional cron monitor" .-> Sentry
+```
+
+Each request carries the user's Supabase JWT. The backend installs a
+user-scoped Supabase client for the request so `auth.uid()`-scoped RLS enforces
+isolation for documents, chunks, conversations, messages, and profiles.
+`SUPABASE_SERVICE_KEY` is used only for the login profile upsert, admin cleanup,
+and the heartbeat keep-alive.
+
+---
+
+## 🖼️ Screenshots
+
+Fresh captures from the deployed app are tracked in
+[`docs/screenshots/SOURCES.md`](docs/screenshots/SOURCES.md) with provenance
+(URL, commit, viewport, theme). No screenshots are committed yet because the
+Space is not deployed; local design-review snapshots under `.impeccable/` are
+gitignored and are not shipping assets.
 
 ---
 
@@ -41,10 +86,13 @@ A professional, multi-tenant **Retrieval-Augmented Generation (RAG)** platform f
 cp .env.sample .env
 # Fill in: GOOGLE_API_KEY, SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_KEY
 ```
+Every variable is documented in [`.env.sample`](.env.sample). Sentry and
+Codecov settings are optional and have no effect when left empty.
 
 ### 2. Set up the database
 In the Supabase SQL Editor, run **`sql/schema.sql`** then **`sql/fix_rpc.sql`**
-(idempotent — safe to re-run). Enable **Email** auth provider in
+(idempotent — safe to re-run; also creates the private `documents` Storage
+bucket and its owner-only policy). Enable **Email** auth provider in
 *Authentication → Providers*. For frictionless local signup, you may disable
 "Confirm email" (or confirm via the sent link).
 
@@ -56,7 +104,7 @@ uvicorn api.main:app --reload --port 8000
 ```
 
 ### 4. Frontend (dev server, optional)
-The API also serves the built SPA from `/` once `frontend/dist` exists. To run
+The API serves the built SPA from `/` once `frontend/dist` exists. To run
 the React app with hot reload instead:
 ```bash
 cd frontend
@@ -74,23 +122,44 @@ docker compose up --build
 # → http://localhost:8000  (SPA + API on one port)
 ```
 `docker-compose.yml` mirrors the HF Space: one container running the FastAPI
-backend, which serves the compiled SPA and the API on :7860 (the HF default,
-mapped to :8000 on your machine).
+backend, which serves the compiled SPA and the API on port 7860 (the HF default,
+mapped to 8000 locally). Pass the same environment variables as `.env`,
+including optional `SENTRY_DSN` / `VITE_SENTRY_DSN` if you want observability.
 
 ---
 
 ## ☁️ Deploy to Hugging Face Spaces
 
-1. Create a **Docker** Space.
-2. Set the same secrets as your `.env` (`GOOGLE_API_KEY`, `SUPABASE_URL`,
-   `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_KEY`, optionally `GEMINI_MODEL`,
-   `CORS_ORIGINS`).
-3. Push the repo. The multi-stage `Dockerfile` builds the SPA, then launches
-   `uvicorn api.main:app` automatically.
+1. Create a **Docker** Space (public, free CPU tier).
+2. Set the same secrets as your `.env`:
+   - required: `GOOGLE_API_KEY`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`,
+     `SUPABASE_SERVICE_KEY`
+   - optional: `GEMINI_MODEL` (default `gemini-3.6-flash`), `CORS_ORIGINS`
+   - optional observability: `SENTRY_DSN` (API + heartbeat cron),
+     `VITE_SENTRY_DSN` (served to the SPA at runtime through `/config`, no
+     rebuild needed), `SENTRY_CRON_MONITOR` (cron monitor slug, default
+     `docuchat-heartbeat`)
+3. Push the repo (or add the Space remote and push `main`). The multi-stage
+   `Dockerfile` builds the SPA with Node, installs Python dependencies, and
+   launches `uvicorn api.main:app` on port 7860.
+4. In the Space, `GET https://<owner>-<space>.hf.space/health` should return
+   `{"status":"ok"}` and `/` should serve the SPA.
 
-The free tier sleeps when idle. Run `heartbeat/pulse.py` on a schedule
-(GitHub Action / cron) to ping `/health` (keeps the Space awake) and touch
-Supabase (keeps the free DB from hibernating). The app is 100% free.
+The free tier sleeps when idle. `.github/workflows/heartbeat.yml` runs
+`heartbeat/pulse.py` every 6 hours to ping `/health` (keeps the Space awake)
+and touch Supabase (keeps the free DB from hibernating). Add the repository
+secrets `SPACE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, and optionally
+`SENTRY_DSN` / variable `SENTRY_CRON_MONITOR` for the heartbeat action to run.
+The app is 100% free.
+
+### Optional: Sentry and Codecov
+- **Sentry** — leave both DSNs unset and no Sentry code path initialises or
+  makes a network request. Set `SENTRY_DSN` for the API and heartbeat, and
+  `VITE_SENTRY_DSN` for the browser bundle. The SPA fetches `/config` at runtime;
+  a build-time `VITE_SENTRY_DSN` is also honoured.
+- **Codecov** — enable the repository on codecov.io; CI uploads
+  `coverage.xml` (backend) and `frontend/coverage/lcov.info` (frontend) with
+  `fail_ci_if_error: false`, so upload failures never block a build.
 
 ---
 
@@ -100,13 +169,17 @@ Supabase (keeps the free DB from hibernating). The app is 100% free.
 api/                   FastAPI backend (auth, documents SSE, chat SSE, CRUD, usage)
   routers/             per-resource route modules
   services/            rag pipeline bridge + usage tracker
-  main.py              app factory, CORS, /health, SPA static serving
+  main.py              app factory, CORS, /health, /config, SPA static serving
 rag/                   chunker · embedder · retriever (RRF) · generator · test_pipeline
 db/                    Supabase clients (admin + per-request user-scoped) and CRUD
 frontend/              React + Vite + TypeScript SPA (src/, index.html, configs)
 sql/                   schema.sql (idempotent DDL + RPCs + RLS) and fix_rpc.sql
-heartbeat/             pulse.py keep-alive pinger
-docs/                  Full product/technical specifications
+heartbeat/             pulse.py keep-alive pinger (+ optional Sentry cron monitor)
+docs/                  Product/technical specs, release notes, review verdict, screenshots
+    Implementation Plan.md  Roadmap + production handover checklist
+    review-verdict.md      Design and quality finish review
+    release-v1.0.0.md      v1.0.0 release checklist and notes
+    screenshots/SOURCES.md Screenshot provenance
 ```
 
 ---
@@ -116,17 +189,59 @@ docs/                  Full product/technical specifications
 Every request carries the user's Supabase JWT (`Authorization: Bearer`). The
 backend installs a user-scoped Supabase client so `auth.uid()`-scoped Row-Level
 Security enforces isolation at the database. The `SUPABASE_SERVICE_KEY` is used
-**only** for the profile upsert at login.
+only for the profile upsert at login, admin cleanup, and the heartbeat. BYOK
+keys are stored per user in `profiles` and never exposed back to the browser.
+Sentry is opt-in and sends errors only to the DSN you configure.
+
+---
+
+## ⚠️ Known Limits
+
+- **Single model** — the backend is Gemini-only. The composer shows the fixed
+  `gemini-3.6-flash` label; there is no model picker. BYOK accepts Gemini keys only.
+- **PDF only, 50 MB max, no OCR** — image-only/scanned PDFs with no extractable
+  text are rejected with a clear error rather than OCR'd.
+- **Usage meters are approximate and in-process** — TPM/RPM/RPD are display-only
+  estimates (~4 chars/token) kept in memory; they reset on container restart and
+  are not shared across replicas. Google's API enforces the real quota.
+- **Conversation list has no server-side pagination or search** — the sidebar
+  loads the user's conversations and filters client-side.
+- **Pins are browser-local** — pinning a conversation is stored in
+  `localStorage`, so it does not sync across devices.
+- **Screen-reader streaming** — the live region announces retrieval, streaming
+  status, and the final answer once; individual streamed tokens are not announced.
+- **Free-tier cold starts** — the HF Space sleeps when idle unless the heartbeat
+  cron is active and its secrets are configured.
+- **Observability is opt-in** — without DSNs there is no Sentry error reporting
+  or cron-monitor visibility. The heartbeat needs repository secrets to run.
+- **Mobile is for re-reading** — the primary workflow (upload, configure, long
+  sessions) targets a laptop; mobile supports the drawer, source sheet, and chat.
 
 ---
 
 ## 🧪 Quality Gates
 
-`flake8` (lint) + `mypy` (types) + `pytest` on the backend and `tsc`/`vitest`
-on the frontend run in CI. See `.github/workflows/deploy.yml`.
+Run locally before shipping:
+
+```bash
+# Backend
+flake8 api/ rag/ db/ --count --show-source --statistics
+mypy api/ rag/ db/ --ignore-missing-imports
+pytest -q --cov=api --cov=db --cov=rag --cov-report=term
+
+# Frontend
+cd frontend
+npm run typecheck
+npm run test:coverage
+npm run build
+```
+
+All of the above run in CI on every push and pull request — see
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml). Coverage is uploaded to
+Codecov when the repository is enabled there.
 
 ---
 
 ## 📄 License
 
-MIT — free for personal and commercial use.
+MIT — see [`LICENSE`](LICENSE). Copyright (c) 2026 Kshitij Mittal.
