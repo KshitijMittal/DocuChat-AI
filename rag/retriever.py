@@ -21,6 +21,7 @@ Pipeline
 from __future__ import annotations
 
 import logging
+import re
 from typing import Dict, List, cast
 
 from db.database import get_user_supabase
@@ -93,17 +94,56 @@ class HybridRetriever:
         if not query:
             raise ValueError("Search query must be a non-empty string.")
 
-        query_vector = self._embedder._embed_batch([query])[0]
+        filename_by_id: Dict[str, str] = {}
+        vector_doc_ids: List[str] = []
+        try:
+            doc_rows = (
+                self._supabase.table("documents")
+                .select("id,filename,status")
+                .in_("id", self._doc_ids)
+                .execute()
+                .data
+                or []
+            )
+            filename_by_id = {
+                str(row["id"]): str(row.get("filename") or "")
+                for row in doc_rows
+            }
+            keyword_only = {
+                str(row["id"])
+                for row in doc_rows
+                if row.get("status") != "ready"
+            }
+            vector_doc_ids = [
+                doc_id for doc_id in self._doc_ids
+                if doc_id not in keyword_only
+            ]
+        except Exception:
+            vector_doc_ids = self._doc_ids
 
-        vec_response = self._supabase.rpc(
-            "match_chunks_vector",
-            {
-                "query_embedding": query_vector,
-                "doc_id_list": self._doc_ids,
-                "match_count": VECTOR_TOP_K,
-            },
-        ).execute()
-        vec_results = cast(List[Dict], vec_response.data or [])
+        query_vector = None
+        if vector_doc_ids:
+            try:
+                query_vector = self._embedder.embed_query(query)
+            except Exception as exc:
+                # Keyword search still works when the embedding quota is spent.
+                logger.warning(
+                    "Query embedding failed [%s]; using keyword search only: %s",
+                    type(exc).__name__,
+                    exc,
+                )
+
+        vec_results: List[Dict] = []
+        if query_vector is not None and vector_doc_ids:
+            vec_response = self._supabase.rpc(
+                "match_chunks_vector",
+                {
+                    "query_embedding": query_vector,
+                    "doc_id_list": vector_doc_ids,
+                    "match_count": VECTOR_TOP_K,
+                },
+            ).execute()
+            vec_results = cast(List[Dict], vec_response.data or [])
 
         kw_response = self._supabase.rpc(
             "match_chunks_keyword",
@@ -114,9 +154,61 @@ class HybridRetriever:
             },
         ).execute()
         kw_results = cast(List[Dict], kw_response.data or [])
+        if not kw_results and not vec_results:
+            kw_results = self._local_keyword_search(query, k, filename_by_id)
 
         fused = self._rrf_merge(vec_results, kw_results)[:k]
         return self._enrich_with_parents(fused)
+
+    _STOPWORDS = frozenset(
+        "a an the and or but if then than of to in on at for from by with as "
+        "is are was were be been being do does did has have had can could "
+        "should would will shall may might must this that these those it its "
+        "they them their there here what which who whom whose when where why "
+        "how i you your we our us he she his her him not no so such about "
+        "into over under".split()
+    )
+
+    def _local_keyword_search(
+        self, query: str, k: int, filenames: Dict[str, str]
+    ) -> List[Dict]:
+        """OR-rank chunks locally when full-text AND search finds nothing."""
+        terms = {
+            t for t in re.findall(r"[a-z0-9]+", query.lower())
+            if len(t) > 1 and t not in self._STOPWORDS
+        }
+        if not terms:
+            return []
+        try:
+            rows = (
+                self._supabase.table("chunks")
+                .select(
+                    "id,document_id,content,parent_content,page_num,chunk_index"
+                )
+                .in_("document_id", self._doc_ids)
+                .execute()
+                .data
+                or []
+            )
+        except Exception:
+            logger.exception("Local keyword fallback failed")
+            return []
+        scored = []
+        for row in cast(List[Dict], rows):
+            text = f"{row.get('content') or ''} {row.get('parent_content') or ''}"
+            words = set(re.findall(r"[a-z0-9]+", text.lower()))
+            matched = terms & words
+            if matched:
+                scored.append((len(matched), row))
+        scored.sort(key=lambda item: (-item[0], item[1].get("chunk_index", 0)))
+        return [
+            {
+                **row,
+                "filename": filenames.get(str(row.get("document_id")), ""),
+                "similarity": score / len(terms),
+            }
+            for score, row in scored[:k]
+        ]
 
     @staticmethod
     def _rrf_merge(

@@ -147,12 +147,118 @@ class TestEmbedder(unittest.TestCase):
         self.assertEqual(e._client.models.embed_content.call_count, 1)
 
     def test_only_transient_errors_are_retryable(self) -> None:
-        """429 and 5xx retry; other 4xx do not."""
+        """Per-minute 429 and 5xx retry; other 4xx and daily 429 do not."""
+        from types import SimpleNamespace
         from google.genai import errors
-        from rag.embedder import _is_transient
-        self.assertTrue(_is_transient(errors.ClientError(429, {})))
+        from rag.embedder import _is_transient, _wait_seconds
+
+        daily = errors.ClientError(
+            429,
+            {
+                "error": {
+                    "details": [
+                        {
+                            "violations": [
+                                {"quotaId": "EmbedContentRequestsPerDay-FreeTier"}
+                            ]
+                        }
+                    ]
+                }
+            },
+        )
+        per_minute = errors.ClientError(
+            429,
+            {
+                "error": {
+                    "details": [
+                        {
+                            "retryDelay": "42s",
+                            "violations": [
+                                {"quotaId": "EmbedContentRequestsPerMinute-FreeTier"}
+                            ],
+                        }
+                    ]
+                }
+            },
+        )
+        self.assertTrue(_is_transient(per_minute))
+        self.assertFalse(_is_transient(daily))
         self.assertTrue(_is_transient(errors.ServerError(503, {})))
         self.assertFalse(_is_transient(errors.ClientError(403, {})))
+        state = SimpleNamespace(
+            attempt_number=1,
+            outcome=SimpleNamespace(exception=lambda: per_minute),
+        )
+        self.assertAlmostEqual(_wait_seconds(state), 42.0)
+
+    def test_embedding_does_not_touch_chat_usage_meters(self) -> None:
+        from types import SimpleNamespace
+        from google.genai import errors
+        from api.services import usage
+        from rag import embedder as embedder_mod
+        from rag.embedder import GeminiEmbedder
+
+        uid = "usage-embed-unit-test"
+        e = GeminiEmbedder(api_key="test-key", user_id=uid)
+        e._client.models.embed_content.return_value = SimpleNamespace(
+            embeddings=[SimpleNamespace(values=[0.1, 0.2])]
+        )
+        e._embed_batch(["hello world"])
+        snap = usage.usage_tracker.snapshot(uid)
+        self.assertEqual((snap["rpm"], snap["rpd"], snap["tpm"]), (0, 0, 0))
+
+        daily = errors.ClientError(
+            429,
+            {"error": {"details": [{"violations": [
+                {"quotaId": "EmbedContentRequestsPerDay-FreeTier"}
+            ]}]}},
+        )
+        e._client.models.embed_content.side_effect = daily
+        with patch.object(embedder_mod, "_embed_pacer"):
+            with self.assertRaises(errors.ClientError):
+                e._embed_batch(["hello world"])
+        snap = usage.usage_tracker.snapshot(uid)
+        self.assertEqual(snap["rpd"], 0)
+
+    def test_embed_batch_paces_each_input_text(self) -> None:
+        from types import SimpleNamespace
+        from rag import embedder as embedder_mod
+
+        e = embedder_mod.GeminiEmbedder(api_key="test-key")
+        e._client.models.embed_content.return_value = SimpleNamespace(
+            embeddings=[
+                SimpleNamespace(values=[0.1]),
+                SimpleNamespace(values=[0.2]),
+            ]
+        )
+        with patch.object(embedder_mod, "_embed_pacer") as pacer:
+            e._embed_batch(["one", "two"])
+        pacer.acquire.assert_called_once_with(e._pace_key, 2)
+
+    def test_embedding_pacer_waits_for_refill_and_penalizes_429(self) -> None:
+        from rag import embedder as embedder_mod
+
+        class FakeTime:
+            def __init__(self) -> None:
+                self.now = 0.0
+                self.sleeps: list[float] = []
+
+            def monotonic(self) -> float:
+                return self.now
+
+            def sleep(self, seconds: float) -> None:
+                self.sleeps.append(seconds)
+                self.now += seconds
+
+        fake = FakeTime()
+        with patch.object(embedder_mod, "time", fake):
+            pacer = embedder_mod._EmbeddingPacer(60, 20)
+            pacer.acquire(b"k", 20)
+            pacer.acquire(b"k", 10)
+            self.assertEqual(fake.sleeps, [10.0])
+            pacer.penalize(b"k")
+            pacer.acquire(b"k", 5)
+            self.assertEqual(fake.sleeps, [10.0, 5.0])
 
 
 # ===================================================================
@@ -203,6 +309,81 @@ class TestRetriever(unittest.TestCase):
         # 'b' appears in both → should rank first
         self.assertEqual(ids[0], "b",
                          f"Expected 'b' first, got {ids}")
+
+    def test_hybrid_search_uses_keyword_when_query_embedding_fails(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
+        from rag.retriever import HybridRetriever
+
+        embedder = MagicMock()
+        embedder.embed_query.side_effect = RuntimeError("quota")
+        supabase = MagicMock()
+        rpc_names: list[str] = []
+
+        def rpc(name: str, _args: dict) -> MagicMock:
+            rpc_names.append(name)
+            data = (
+                [{"id": "c1", "content": "data mining", "page_num": 2}]
+                if name == "match_chunks_keyword" else []
+            )
+            return MagicMock(
+                execute=MagicMock(return_value=SimpleNamespace(data=data))
+            )
+
+        supabase.rpc.side_effect = rpc
+        supabase.table.return_value.select.return_value.in_.return_value.execute.return_value = (
+            SimpleNamespace(data=[])
+        )
+        with patch("rag.retriever.get_user_supabase", return_value=supabase):
+            retriever = HybridRetriever(doc_ids=["d1"], embedder=embedder)
+            chunks = retriever.hybrid_search("data mining", k=5)
+
+        self.assertEqual(rpc_names, ["match_chunks_keyword"])
+        self.assertEqual([c["id"] for c in chunks], ["c1"])
+        self.assertEqual(chunks[0]["parent_content"], "data mining")
+
+    def test_keyword_only_document_falls_back_to_or_ranking(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
+        from rag.retriever import HybridRetriever
+
+        embedder = MagicMock()
+        supabase = MagicMock()
+
+        def table(name: str) -> MagicMock:
+            query = MagicMock()
+            if name == "documents":
+                query.select.return_value.in_.return_value.execute.return_value = (
+                    SimpleNamespace(data=[
+                        {"id": "d1", "filename": "doc.pdf", "status": "failed"}
+                    ])
+                )
+            elif name == "chunks":
+                rows = [
+                    {"id": "c1", "document_id": "d1", "content": "Other topic",
+                     "parent_content": "Other topic", "page_num": 1,
+                     "chunk_index": 0},
+                    {"id": "c2", "document_id": "d1",
+                     "content": "Unit I Data Warehousing Fundamentals",
+                     "parent_content": "Unit I Data Warehousing Fundamentals",
+                     "page_num": 2, "chunk_index": 1},
+                ]
+                query.select.return_value.in_.return_value.execute.return_value = (
+                    SimpleNamespace(data=rows)
+                )
+            return query
+
+        supabase.table.side_effect = table
+        supabase.rpc.return_value.execute.return_value = SimpleNamespace(data=[])
+        with patch("rag.retriever.get_user_supabase", return_value=supabase):
+            retriever = HybridRetriever(doc_ids=["d1"], embedder=embedder)
+            chunks = retriever.hybrid_search(
+                "What topics are covered under Unit I?", k=5
+            )
+
+        embedder.embed_query.assert_not_called()
+        self.assertEqual([c["id"] for c in chunks], ["c2"])
+        self.assertEqual(chunks[0]["filename"], "doc.pdf")
 
 
 # ===================================================================
