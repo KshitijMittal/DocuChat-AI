@@ -40,11 +40,12 @@ export default {
         "4xl": ["40px", { lineHeight: "42px" }]
       },
       borderRadius: {
-        sm: "4px",
-        DEFAULT: "6px",
-        md: "6px",
-        lg: "10px",
-        xl: "14px"
+        sm: "6px",
+        DEFAULT: "10px",
+        md: "12px",
+        lg: "14px",
+        xl: "18px",
+        "2xl": "20px"
       },
       boxShadow: {
         raised: "0 1px 0 0 rgb(var(--line)), 0 16px 32px -20px rgb(0 0 0 / 0.35)",
