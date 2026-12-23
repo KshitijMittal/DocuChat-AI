@@ -11,8 +11,10 @@ import { PaperclipIcon, SendIcon, StopIcon } from "./icons";
 
 interface Props {
   streaming: boolean;
+  ingesting?: boolean;
   usage: Usage | null;
   canSend: boolean;
+  hasDocuments?: boolean;
   reasoning: Reasoning;
   persona: Persona;
   hasKey: boolean;
@@ -21,7 +23,7 @@ interface Props {
   onUpload: (file: File) => void;
   onReasoningChange: (value: Reasoning) => void;
   onPersonaChange: (value: Persona) => void;
-  onOpenSettings: () => void;
+  onOpenApiKey: () => void;
 }
 
 function fmt(n: number): string {
@@ -39,16 +41,29 @@ function Meter({
   value: number;
   limit: number;
 }) {
-  const pct = limit > 0 ? Math.min(100, Math.round((value / limit) * 100)) : 0;
-  const tone = pct > 90 ? "bg-danger" : pct > 70 ? "bg-warning" : "bg-accent";
+  const pct = limit > 0 ? Math.min(100, Math.max(0, (value / limit) * 100)) : 0;
+  const full = pct >= 99.5;
+  const tone =
+    full || pct > 90 ? "bg-danger" : pct > 70 ? "bg-warning" : "bg-accent-text";
   return (
-    <span className="flex items-center gap-1.5">
+    <span
+      role="progressbar"
+      aria-label={`${label.toUpperCase()} usage`}
+      aria-valuemin={0}
+      aria-valuemax={limit}
+      aria-valuenow={value}
+      aria-valuetext={`${fmt(value)} of ${fmt(limit)}${full ? " (limit reached)" : ""}`}
+      className="flex items-center gap-1.5"
+    >
       <span className="num text-2xs uppercase tracking-[0.06em] text-ink-3">
         {label}
       </span>
-      <span className="h-[3px] w-6 overflow-hidden rounded-full bg-surface-3">
+      <span className="h-2 w-14 overflow-hidden rounded-full bg-ink/10 ring-1 ring-inset ring-line-strong/60">
         <span
-          className={cn("block h-full rounded-full", tone)}
+          className={cn(
+            "block h-full rounded-full transition-[width,background-color] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]",
+            tone
+          )}
           style={{ width: `${pct}%` }}
         />
       </span>
@@ -61,8 +76,10 @@ function Meter({
 
 export default function Composer({
   streaming,
+  ingesting = false,
   usage,
   canSend,
+  hasDocuments = true,
   reasoning,
   persona,
   hasKey,
@@ -71,7 +88,7 @@ export default function Composer({
   onUpload,
   onReasoningChange,
   onPersonaChange,
-  onOpenSettings
+  onOpenApiKey
 }: Props) {
   const [text, setText] = useState("");
   const [focused, setFocused] = useState(false);
@@ -100,15 +117,17 @@ export default function Composer({
         return;
       }
       e.preventDefault();
-      taRef.current?.focus();
+      if (!taRef.current?.disabled) taRef.current?.focus();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const locked = streaming || ingesting || !canSend || !hasDocuments;
+
   function submit() {
     const value = text.trim();
-    if (!value || streaming || !canSend) return;
+    if (!value || locked) return;
     onSend(value);
     setText("");
   }
@@ -121,7 +140,7 @@ export default function Composer({
   }
 
   return (
-    <div className="flex-none border-t border-line bg-canvas pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
+    <div className="flex-none bg-canvas pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2">
       <form
         onSubmit={(e) => e.preventDefault()}
         className="mx-auto w-full max-w-[720px] px-5 sm:px-6"
@@ -140,8 +159,9 @@ export default function Composer({
 
         <div
           className={cn(
-            "relative overflow-hidden rounded-xl border bg-surface shadow-raised transition-colors duration-150",
-            focused ? "border-line-strong" : "border-line"
+            "relative overflow-hidden rounded-2xl border bg-surface shadow-raised transition-[border-color,box-shadow] duration-200 ease-out",
+            focused ? "border-line-strong" : "border-line/70",
+            ingesting && "opacity-90"
           )}
         >
           <span
@@ -160,18 +180,26 @@ export default function Composer({
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
             rows={1}
-            disabled={streaming || !canSend}
-            placeholder="Ask about your PDF…"
-            aria-label="Ask about your PDF"
-            className="block max-h-[220px] min-h-[48px] w-full resize-none overflow-y-auto bg-transparent px-3.5 pb-1 pt-3 text-md leading-relaxed text-ink outline-none placeholder:text-ink-3 focus-visible:outline-none disabled:opacity-60"
+            disabled={locked}
+            placeholder={
+              hasDocuments
+                ? "Ask about your PDF…"
+                : "Upload a PDF to start asking…"
+            }
+            aria-label={
+              hasDocuments
+                ? "Ask about your PDF"
+                : "Upload a PDF to enable questions"
+            }
+            className="block max-h-[220px] min-h-[56px] w-full resize-none overflow-y-auto bg-transparent px-4 pb-1.5 pt-3.5 text-[16px] leading-relaxed text-ink outline-none placeholder:text-ink-3 focus-visible:outline-none disabled:opacity-60"
           />
 
           <div className="flex items-center gap-0.5 px-2 pb-1.5">
             <button
               type="button"
               onClick={() => fileRef.current?.click()}
-              disabled={streaming}
-              title="Attach a PDF"
+              disabled={streaming || ingesting}
+              title={hasDocuments ? "Attach a PDF to this chat" : "Attach a PDF"}
               aria-label="Attach a PDF"
               className="icon-btn h-10 w-10 disabled:opacity-40"
             >
@@ -184,27 +212,27 @@ export default function Composer({
               hasKey={hasKey}
               onReasoningChange={onReasoningChange}
               onPersonaChange={onPersonaChange}
-              onOpenSettings={onOpenSettings}
+              onOpenApiKey={onOpenApiKey}
             />
 
-            <div className="ml-auto flex items-center gap-1.5">
+            <div className="ml-auto flex items-center gap-1">
               {streaming ? (
                 <button
                   type="button"
                   onClick={onStop}
                   aria-label="Stop generating"
-                  className="flex h-10 items-center gap-1.5 rounded-md border border-line px-2.5 text-xs text-danger transition-colors hover:border-danger/50 hover:bg-danger/10"
+                  title="Stop generating"
+                  className="icon-btn text-danger hover:bg-danger/10 hover:text-danger"
                 >
                   <StopIcon className="h-3 w-3 fill-current" />
-                  Stop
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={submit}
-                  disabled={!text.trim() || !canSend}
+                  disabled={!text.trim() || locked}
                   aria-label="Send message"
-                  className="flex h-10 w-10 items-center justify-center rounded-md bg-accent text-accent-ink transition-colors hover:bg-accent/85 disabled:opacity-40"
+                  className="flex h-10 w-10 items-center justify-center rounded-full bg-accent text-accent-ink transition-[background-color,transform,opacity] duration-200 ease-out hover:bg-accent/85 active:scale-95 disabled:opacity-40"
                 >
                   <SendIcon className="h-4 w-4" strokeWidth={2.25} />
                 </button>
@@ -214,8 +242,10 @@ export default function Composer({
         </div>
 
         <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
-          <p className="hidden text-2xs text-ink-3 sm:block">
-            Enter to send · Shift+Enter for a new line
+          <p className="text-xs text-ink-3">
+            {hasDocuments
+              ? "Enter to send · Shift+Enter for a new line"
+              : "Attach a PDF to this chat to start asking."}
           </p>
           {usage && (
             <div className="flex flex-wrap items-center gap-3">

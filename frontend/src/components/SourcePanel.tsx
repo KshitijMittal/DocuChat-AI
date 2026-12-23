@@ -8,11 +8,6 @@ interface Props {
 }
 
 function Body({ source, onClose }: { source: Source; onClose: () => void }) {
-  const excerpt =
-    source.content.length > 700
-      ? source.content.slice(0, 700).trimEnd() + "…"
-      : source.content;
-
   return (
     <>
       <header className="flex flex-none items-center justify-between border-b border-line px-4 py-3">
@@ -51,7 +46,7 @@ function Body({ source, onClose }: { source: Source; onClose: () => void }) {
         </dl>
 
         <p className="mt-4 whitespace-pre-wrap text-[13.5px] leading-[1.75] text-ink-2">
-          {excerpt}
+          {source.content}
         </p>
 
         <p className="mt-5 border-t border-line pt-3 text-2xs leading-relaxed text-ink-3">

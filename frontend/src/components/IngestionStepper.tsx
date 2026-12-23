@@ -1,6 +1,5 @@
-import { cn } from "../lib/cn";
 import type { IngestionState } from "../lib/types";
-import { AlertIcon, CheckIcon, SpinnerIcon } from "./icons";
+import { AlertIcon, CheckIcon } from "./icons";
 
 const STEPS = [
   "Extracting text",
@@ -18,7 +17,7 @@ interface Props {
 export default function IngestionStepper({ state }: Props) {
   if (state.status === "error") {
     return (
-      <div className="flex max-w-[560px] gap-2.5 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2.5">
+      <div className="flex max-w-[560px] items-start gap-2.5 border-l-2 border-danger pl-3">
         <AlertIcon className="mt-px h-4 w-4 flex-none text-danger" />
         <div className="min-w-0">
           <p className="text-xs font-medium text-danger">Processing failed</p>
@@ -30,74 +29,96 @@ export default function IngestionStepper({ state }: Props) {
     );
   }
 
-  if (state.status === "done") {
-    return (
-      <div className="flex max-w-[560px] items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2">
-        <CheckIcon className="h-3.5 w-3.5 flex-none text-success" />
-        <span className="text-xs text-ink">Ready to ask</span>
-        <span className="num ml-auto flex-none text-2xs text-ink-3">
-          {state.pageCount ?? 0} pp · {state.chunkCount ?? 0} ch
-        </span>
-      </div>
-    );
-  }
-
+  const done = state.status === "done";
   const total = STEPS.length;
-  const done = Math.min(state.current, total);
-  const pct = Math.round((done / total) * 100);
+  const current = done
+    ? total - 1
+    : Math.min(Math.max(state.current, 0), total - 1);
+  const pct = done ? 100 : Math.round((current / (total - 1)) * 100);
+  const complete = done || pct >= 100;
+  const label = done ? "Ready to ask" : STEPS[current];
 
   return (
-    <div className="w-full max-w-[560px] overflow-hidden rounded-lg border border-line bg-surface">
-      <div className="flex items-center justify-between px-3 py-2">
-        <span className="label">Ingesting</span>
-        <span className="num text-2xs text-ink-2">
-          {String(Math.min(state.current + 1, total)).padStart(2, "0")} /{" "}
-          {String(total).padStart(2, "0")}
+    <div
+      className="w-full max-w-[560px]"
+      role="group"
+      aria-label="Document ingestion progress"
+    >
+      <div className="flex items-center gap-2.5">
+        {done ? (
+          <span
+            aria-hidden="true"
+            className="flex h-5 w-5 flex-none items-center justify-center text-success"
+          >
+            <CheckIcon className="h-4 w-4" strokeWidth={2} />
+          </span>
+        ) : (
+          <span
+            aria-hidden="true"
+            className="relative flex h-5 w-5 flex-none items-center justify-center"
+          >
+            <span className="absolute h-4 w-4 rounded-full bg-accent/20 motion-safe:animate-ping" />
+            <span className="relative h-2 w-2 rounded-full bg-accent-text" />
+          </span>
+        )}
+        <span
+          aria-live="polite"
+          className="text-sm font-medium leading-tight text-ink"
+        >
+          {label}
         </span>
+        {done ? (
+          <span className="num ml-auto flex-none text-2xs text-ink-3">
+            {state.pageCount ?? 0} pp · {state.chunkCount ?? 0} ch
+          </span>
+        ) : (
+          <span className="num ml-auto flex-none text-2xs text-ink-3">
+            {String(current + 1).padStart(2, "0")} /{" "}
+            {String(total).padStart(2, "0")}
+          </span>
+        )}
       </div>
 
-      <div className="h-px w-full bg-line">
+      <div className="relative mt-2.5">
         <div
-          className="h-px bg-accent transition-[width] duration-300 ease-out"
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-
-      <ul className="p-1">
-        {STEPS.map((label, i) => {
-          const isDone = i < state.current;
-          const isActive = i === state.current;
-          return (
-            <li
-              key={label}
-              className="flex items-center gap-2 rounded px-2 py-1.5"
+          role="progressbar"
+          aria-label="Upload progress"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={pct}
+          aria-valuetext={
+            done ? "Upload complete" : `${label}, ${pct}%`
+          }
+          className="h-1.5 w-full overflow-hidden rounded-full bg-ink/10"
+        >
+          <div
+            className="h-full rounded-full bg-accent-text transition-[width] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]"
+            style={{ width: `${Math.max(pct, 4)}%` }}
+          />
+        </div>
+        {complete && (
+          <span
+            aria-hidden="true"
+            className="tick-pop absolute right-0 top-1/2 flex h-[18px] w-[18px] -translate-y-1/2 items-center justify-center rounded-full bg-canvas text-success shadow-[0_0_0_1px_rgb(var(--success)/0.3)]"
+          >
+            <svg
+              viewBox="0 0 20 20"
+              fill="none"
+              className="h-3.5 w-3.5"
+              stroke="currentColor"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
             >
-              <span className="flex h-3.5 w-3.5 flex-none items-center justify-center">
-                {isDone ? (
-                  <CheckIcon className="h-3.5 w-3.5 text-accent-text" />
-                ) : isActive ? (
-                  <SpinnerIcon className="h-3.5 w-3.5 animate-spin text-ink-2" />
-                ) : (
-                  <span className="h-[5px] w-[5px] rounded-full border border-line-strong" />
-                )}
-              </span>
-              <span
-                className={cn(
-                  "text-[12.5px]",
-                  isDone
-                    ? "text-ink-2"
-                    : isActive
-                      ? "text-ink"
-                      : "text-ink-3"
-                )}
-              >
-                {label}
-              </span>
-              {isActive && <span className="signal-dot ml-auto" />}
-            </li>
-          );
-        })}
-      </ul>
+              <path
+                className="tick-draw"
+                d="M4.5 10.5l3.7 3.7L15.5 6.5"
+                pathLength={1}
+              />
+            </svg>
+          </span>
+        )}
+      </div>
     </div>
   );
 }

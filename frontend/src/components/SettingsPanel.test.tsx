@@ -1,22 +1,7 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { DocumentItem } from "../lib/types";
-import { deleteDocument, getDocuments } from "../lib/api";
+import { describe, expect, it, vi } from "vitest";
 import SettingsPanel from "./SettingsPanel";
-
-vi.mock("../lib/api", () => ({
-  getDocuments: vi.fn(),
-  deleteDocument: vi.fn()
-}));
-
-const doc: DocumentItem = {
-  id: "d1",
-  filename: "report.pdf",
-  total_pages: 12,
-  total_chunks: 40,
-  created_at: new Date().toISOString()
-} as DocumentItem;
 
 function props(overrides: Record<string, unknown> = {}) {
   return {
@@ -25,32 +10,67 @@ function props(overrides: Record<string, unknown> = {}) {
     email: "ada@example.com",
     name: "Ada",
     hasKey: false,
+    theme: "dark" as const,
+    onThemeChange: vi.fn(),
     onNameSave: vi.fn(),
     onKeySave: vi.fn(async () => true),
     onKeyClear: vi.fn(),
-    onDocumentsChanged: vi.fn(),
     onLogout: vi.fn(),
     ...overrides
   };
 }
 
 describe("SettingsPanel", () => {
-  beforeEach(() => {
-    vi.mocked(getDocuments).mockReset();
-    vi.mocked(getDocuments).mockResolvedValue([]);
-    vi.mocked(deleteDocument).mockReset();
-    vi.mocked(deleteDocument).mockResolvedValue(undefined as never);
-  });
-
-  it("uses a mono label for the display-name field and labels the library count", async () => {
-    vi.mocked(getDocuments).mockResolvedValue([doc]);
+  it("offers profile, appearance and API key without a central document library", () => {
     render(<SettingsPanel {...props()} />);
 
     expect(screen.getByLabelText("Display name")).toBeInTheDocument();
-    expect(screen.getByText("Display name")).toHaveClass("label");
-    expect(screen.getByRole("heading", { name: "Document library" })).toBeInTheDocument();
-    expect(await screen.findByText("report.pdf")).toBeInTheDocument();
-    expect(screen.getByText("1 doc")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Theme" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Light" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dark" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dark" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(screen.queryByText(/document library/i)).toBeNull();
+    expect(screen.queryByText(/report\.pdf/i)).toBeNull();
+  });
+
+  it("switches the theme", async () => {
+    const user = userEvent.setup();
+    const p = props({ theme: "dark" });
+    render(<SettingsPanel {...p} />);
+
+    expect(screen.getByRole("button", { name: "Dark" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    await user.click(screen.getByRole("button", { name: "Light" }));
+    expect(p.onThemeChange).toHaveBeenCalledWith("light");
+  });
+
+  it("switches the theme by dragging the pill to the other side", () => {
+    const p = props({ theme: "light" });
+    render(<SettingsPanel {...p} />);
+    const group = screen.getByRole("group", { name: "Theme" });
+    group.getBoundingClientRect = () =>
+      ({ left: 0, width: 200, top: 0, height: 44 }) as DOMRect;
+
+    const pointer = (type: string, x: number) => {
+      const event = new MouseEvent(type, {
+        bubbles: true,
+        button: 0,
+        clientX: x
+      });
+      Object.defineProperty(event, "pointerId", { value: 1 });
+      Object.defineProperty(event, "pointerType", { value: "mouse" });
+      return event;
+    };
+    fireEvent(group, pointer("pointerdown", 30));
+    fireEvent(window, pointer("pointermove", 160));
+    fireEvent(window, pointer("pointerup", 160));
+
+    expect(p.onThemeChange).toHaveBeenCalledWith("dark");
   });
 
   it("saves the display name on blur", async () => {
@@ -66,34 +86,45 @@ describe("SettingsPanel", () => {
     expect(p.onNameSave).toHaveBeenCalledWith("Grace");
   });
 
-  it("verifies and clears an API key", async () => {
+  it("verifies an API key and can reveal or hide it", async () => {
     const user = userEvent.setup();
     const p = props();
     render(<SettingsPanel {...p} />);
 
-    await user.type(screen.getByLabelText("Gemini API key"), "secret-key");
+    const input = screen.getByLabelText("Gemini API key");
+    expect(input).toHaveAttribute("type", "password");
+    await user.click(screen.getByRole("button", { name: "Show API key" }));
+    expect(input).toHaveAttribute("type", "text");
+    await user.click(screen.getByRole("button", { name: "Hide API key" }));
+    expect(input).toHaveAttribute("type", "password");
+
+    await user.type(input, "secret-key");
     await user.click(screen.getByRole("button", { name: "Verify" }));
 
     expect(p.onKeySave).toHaveBeenCalledWith("secret-key");
     expect(await screen.findByText(/key verified and saved/i)).toBeInTheDocument();
   });
 
-  it("deletes a document through the inline confirmation", async () => {
-    vi.mocked(getDocuments).mockResolvedValue([doc]);
+  it("shows an error when verification rejects the key", async () => {
     const user = userEvent.setup();
-    const p = props();
+    const p = props({ onKeySave: vi.fn(async () => false) });
+    render(<SettingsPanel {...p} />);
+
+    await user.type(screen.getByLabelText("Gemini API key"), "bad-key");
+    await user.click(screen.getByRole("button", { name: "Verify" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/rejected/i);
+  });
+
+  it("removes a stored key", async () => {
+    const user = userEvent.setup();
+    const p = props({ hasKey: true });
     render(<SettingsPanel {...p} />);
 
     await user.click(
-      await screen.findByRole("button", { name: "Delete report.pdf" })
+      screen.getByRole("button", { name: /remove stored key/i })
     );
-    await user.click(screen.getByRole("button", { name: "Remove" }));
-
-    expect(deleteDocument).toHaveBeenCalledWith("d1");
-    await waitFor(() =>
-      expect(screen.queryByText("report.pdf")).not.toBeInTheDocument()
-    );
-    expect(p.onDocumentsChanged).toHaveBeenCalled();
+    expect(p.onKeyClear).toHaveBeenCalledTimes(1);
   });
 
   it("signs out", async () => {

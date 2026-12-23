@@ -25,7 +25,9 @@ describe("SourcePanel", () => {
     expect(screen.getAllByText("annual-report.pdf")).toHaveLength(2);
     expect(screen.getAllByText("4")).toHaveLength(2);
     expect(screen.getAllByText("0.87")).toHaveLength(2);
-    expect(screen.getAllByText(/…$/)).toHaveLength(2);
+    expect(
+      screen.getAllByText(/Revenue rose year on year\./)
+    ).toHaveLength(2);
     expect(screen.getByRole("dialog", { name: "Source excerpt" })).toBeInTheDocument();
 
     fireEvent.click(screen.getAllByRole("button", { name: /close source panel/i })[0]);

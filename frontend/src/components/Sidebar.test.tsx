@@ -28,6 +28,8 @@ function props(
     activeId: "c1",
     pins: ["c2"],
     email: "ada@example.com",
+    name: "Ada Lovelace",
+    onHome: vi.fn(),
     onSelect: vi.fn(),
     onNewConversation: vi.fn(),
     onRename: vi.fn(),
@@ -47,6 +49,64 @@ describe("Sidebar", () => {
     expect(screen.getByText("Today")).toBeInTheDocument();
     expect(screen.getByText("Annual report")).toBeInTheDocument();
     expect(screen.getByText("Contract review")).toBeInTheDocument();
+    expect(screen.getByText("Ada Lovelace")).toBeInTheDocument();
+    expect(screen.getByText("ada@example.com")).toBeInTheDocument();
+    expect(screen.getByText("A", { selector: "span" })).toBeInTheDocument();
+  });
+
+  it("groups old chats under Today once they have recent activity", () => {
+    const old = new Date();
+    old.setDate(old.getDate() - 20);
+    render(
+      <Sidebar
+        {...props({
+          conversations: [
+            {
+              id: "c-old",
+              title: "Old chat",
+              document_ids: ["d1"],
+              created_at: old.toISOString(),
+              last_activity_at: new Date().toISOString()
+            }
+          ],
+          activeId: "c-old",
+          pins: []
+        })}
+      />
+    );
+
+    expect(screen.getByText("Today")).toBeInTheDocument();
+    expect(screen.queryByText("Older")).toBeNull();
+    expect(screen.getByText("Old chat")).toBeInTheDocument();
+  });
+
+  it("falls back to created_at when a chat has no activity timestamp", () => {
+    const old = new Date();
+    old.setDate(old.getDate() - 20);
+    render(
+      <Sidebar
+        {...props({
+          conversations: [
+            {
+              id: "c-old",
+              title: "Quiet chat",
+              document_ids: [],
+              created_at: old.toISOString()
+            }
+          ],
+          activeId: "c-old",
+          pins: []
+        })}
+      />
+    );
+
+    expect(screen.getByText("Older")).toBeInTheDocument();
+    expect(screen.queryByText("Today")).toBeNull();
+  });
+
+  it("falls back when there is no display name", () => {
+    render(<Sidebar {...props({ name: null })} />);
+    expect(screen.getByText("Account")).toBeInTheDocument();
     expect(screen.getByText("ada@example.com")).toBeInTheDocument();
   });
 
@@ -58,6 +118,32 @@ describe("Sidebar", () => {
     expect(screen.getByText(/no conversations yet/i)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: /new conversation/i }));
     expect(p.onNewConversation).toHaveBeenCalledTimes(1);
+  });
+
+  it("clicks the brand back to home", async () => {
+    const user = userEvent.setup();
+    const p = props();
+    render(<Sidebar {...p} />);
+
+    await user.click(screen.getByRole("button", { name: /docuchat ai home/i }));
+    expect(p.onHome).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens the account menu from the whole row with only Sign out", async () => {
+    const user = userEvent.setup();
+    const p = props();
+    render(<Sidebar {...p} />);
+
+    await user.click(
+      screen.getByRole("button", { name: /Ada Lovelace.*ada@example\.com/i })
+    );
+    const items = await screen.findAllByRole("menuitem");
+    expect(items).toHaveLength(1);
+    expect(items[0]).toHaveTextContent("Sign out");
+    expect(screen.queryByRole("menuitem", { name: /settings/i })).toBeNull();
+
+    await user.click(items[0]);
+    expect(p.onLogout).toHaveBeenCalledTimes(1);
   });
 
   it("selects a conversation and closes the mobile drawer", async () => {
@@ -117,5 +203,24 @@ describe("Sidebar", () => {
 
     await user.click(screen.getByRole("button", { name: /^settings$/i }));
     expect(p.onOpenSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("collapses the sidebar from its header control", async () => {
+    const user = userEvent.setup();
+    const onCollapse = vi.fn();
+    render(<Sidebar {...props({ onCollapse })} />);
+
+    await user.click(screen.getByRole("button", { name: /collapse sidebar/i }));
+    expect(onCollapse).toHaveBeenCalledTimes(1);
+  });
+
+  it("marks the conversation that is generating a response", () => {
+    render(<Sidebar {...props({ busyId: "c2" })} />);
+
+    expect(
+      screen.getByRole("status", {
+        name: /generating response in contract review/i
+      })
+    ).toBeInTheDocument();
   });
 });

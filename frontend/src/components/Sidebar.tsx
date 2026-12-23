@@ -7,11 +7,14 @@ import { ConfirmDialog, RenameDialog } from "./dialogs";
 import {
   ChevronDownIcon,
   CloseIcon,
+  LogoutIcon,
   MoreIcon,
   NewChatIcon,
   PencilIcon,
   PinIcon,
   SettingsIcon,
+  SidebarCollapseIcon,
+  SpinnerIcon,
   TrashIcon,
   UnpinIcon
 } from "./icons";
@@ -24,14 +27,14 @@ function startOfDay(d: Date): Date {
   return x;
 }
 
-function categoryOf(createdAt: string): string {
+function categoryOf(activityAt: string): string {
   const now = new Date();
   const today = startOfDay(now);
   const yesterday = startOfDay(now);
   yesterday.setDate(today.getDate() - 1);
   const sevenDaysAgo = startOfDay(now);
   sevenDaysAgo.setDate(today.getDate() - 7);
-  const d = new Date(createdAt);
+  const d = new Date(activityAt);
   if (Number.isNaN(d.getTime())) return "Older";
   if (d >= today) return "Today";
   if (d >= yesterday) return "Yesterday";
@@ -39,11 +42,19 @@ function categoryOf(createdAt: string): string {
   return "Older";
 }
 
+function activityOf(c: Conversation): string {
+  return c.last_activity_at ?? c.created_at;
+}
+
 interface Props {
   conversations: Conversation[];
   activeId: string | null;
   pins: string[];
   email: string | null;
+  name?: string | null;
+  /** Conversation currently waiting on or receiving an assistant reply. */
+  busyId?: string | null;
+  onHome: () => void;
   onSelect: (id: string) => void;
   onNewConversation: () => void;
   onRename: (id: string, title: string) => void;
@@ -52,6 +63,7 @@ interface Props {
   onOpenSettings: () => void;
   onLogout: () => void;
   onClose?: () => void;
+  onCollapse?: () => void;
 }
 
 export default function Sidebar({
@@ -59,6 +71,9 @@ export default function Sidebar({
   activeId,
   pins,
   email,
+  name = null,
+  busyId = null,
+  onHome,
   onSelect,
   onNewConversation,
   onRename,
@@ -66,13 +81,15 @@ export default function Sidebar({
   onDelete,
   onOpenSettings,
   onLogout,
-  onClose
+  onClose,
+  onCollapse
 }: Props) {
   const [renameTarget, setRenameTarget] = useState<Conversation | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Conversation | null>(null);
 
-  const byDateDesc = [...conversations].sort((a, b) =>
-    b.created_at.localeCompare(a.created_at)
+  const byDateDesc = [...conversations].sort(
+    (a, b) =>
+      new Date(activityOf(b)).getTime() - new Date(activityOf(a)).getTime()
   );
   const pinnedItems = byDateDesc.filter((c) => pins.includes(c.id));
   const restItems = byDateDesc.filter((c) => !pins.includes(c.id));
@@ -82,16 +99,39 @@ export default function Sidebar({
     groups.push({ label: "Pinned", items: pinnedItems });
   }
   for (const label of CATEGORY_ORDER) {
-    const items = restItems.filter((c) => categoryOf(c.created_at) === label);
+    const items = restItems.filter((c) => categoryOf(activityOf(c)) === label);
     if (items.length) groups.push({ label, items });
   }
 
-  const initial = email?.[0]?.toUpperCase() ?? "?";
+  const displayName = name?.trim() || "Account";
+  const initial =
+    (name?.trim()?.[0] ?? email?.[0] ?? "?").toUpperCase();
 
   return (
-    <aside className="flex h-full w-[264px] flex-none flex-col border-r border-line bg-surface">
-      <div className="flex h-14 flex-none items-center justify-between border-b border-line px-3">
-        <Brand />
+    <aside className="flex h-full w-[264px] flex-none flex-col bg-surface">
+      <div className="flex h-14 flex-none items-center justify-between px-3">
+        <button
+          type="button"
+          onClick={() => {
+            onHome();
+            onClose?.();
+          }}
+          aria-label="DocuChat AI home"
+          className="-ml-1 flex h-10 items-center rounded-lg px-1.5 transition-colors hover:bg-surface-2"
+        >
+          <Brand />
+        </button>
+        {onCollapse && (
+          <button
+            type="button"
+            onClick={onCollapse}
+            className="icon-btn -mr-1.5"
+            aria-label="Collapse sidebar"
+            title="Collapse sidebar"
+          >
+            <SidebarCollapseIcon className="h-4 w-4" strokeWidth={1.75} />
+          </button>
+        )}
         {onClose && (
           <button
             type="button"
@@ -134,7 +174,7 @@ export default function Sidebar({
                 <div
                   key={c.id}
                   className={cn(
-                    "group flex h-10 items-center rounded pr-1",
+                    "group flex h-10 items-center rounded-xl pr-1 transition-colors",
                     isActive ? "bg-surface-2" : "hover:bg-surface-2"
                   )}
                 >
@@ -144,24 +184,39 @@ export default function Sidebar({
                       onSelect(c.id);
                       onClose?.();
                     }}
-                    className="flex h-full min-w-0 flex-1 items-center gap-2 rounded pl-2 text-left"
+                    aria-current={isActive ? "page" : undefined}
+                    className="flex h-full min-w-0 flex-1 items-center gap-2 rounded-xl pl-2.5 text-left"
                     title={c.title}
                   >
                     <span
                       aria-hidden="true"
                       className={cn(
-                        "h-[5px] w-[5px] flex-none rounded-full",
+                        "h-[5px] w-[5px] flex-none rounded-full transition-colors",
                         isActive ? "bg-accent" : "bg-transparent"
                       )}
                     />
                     <span
                       className={cn(
-                        "truncate text-[12.5px] leading-none",
+                        "truncate text-[13.5px] leading-none",
                         isActive ? "text-ink" : "text-ink-2"
                       )}
                     >
                       {c.title}
                     </span>
+                    {busyId === c.id && (
+                      <span
+                        role="status"
+                        aria-label={`Generating response in ${c.title}`}
+                        title="Generating response…"
+                        className="ml-auto flex flex-none items-center pr-1"
+                      >
+                        <SpinnerIcon
+                          className="h-3.5 w-3.5 animate-spin text-accent-text"
+                          strokeWidth={2}
+                          aria-hidden="true"
+                        />
+                      </span>
+                    )}
                   </button>
 
                   <DropdownMenu.Root>
@@ -178,7 +233,7 @@ export default function Sidebar({
                       <DropdownMenu.Content
                         align="end"
                         sideOffset={4}
-                        className="menu z-50 w-40 rounded-lg border border-line bg-surface p-1 shadow-float"
+                        className="menu z-50 w-44 rounded-2xl border border-line bg-surface p-1.5 shadow-float"
                         style={{
                           transformOrigin:
                             "var(--radix-dropdown-menu-content-transform-origin)"
@@ -224,25 +279,38 @@ export default function Sidebar({
         <button
           type="button"
           onClick={onOpenSettings}
-          className="flex h-10 w-full items-center gap-2 rounded px-2 text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink"
+          className="flex h-10 w-full items-center gap-2 rounded-xl px-2.5 text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink"
         >
           <SettingsIcon className="h-4 w-4 flex-none" />
-          <span className="text-[12.5px]">Settings</span>
+          <span className="text-[13.5px]">Settings</span>
         </button>
 
         <DropdownMenu.Root>
           <DropdownMenu.Trigger asChild>
             <button
               type="button"
-              className="mt-0.5 flex h-10 w-full items-center gap-2 rounded px-2 transition-colors hover:bg-surface-2"
+              className="account-trigger mt-0.5 flex min-h-12 w-full cursor-pointer items-center gap-2.5 rounded-xl px-2 py-1.5 text-left"
+              aria-label={`Account menu for ${displayName}, ${email ?? "signed out"}`}
+              title="Account menu"
             >
-              <span className="flex h-6 w-6 flex-none items-center justify-center rounded-full border border-line bg-surface-2 text-[10px] font-semibold text-ink-2">
+              <span
+                aria-hidden="true"
+                className="flex h-7 w-7 flex-none items-center justify-center rounded-full border border-line bg-surface-2 text-[11px] font-semibold text-ink-2"
+              >
                 {initial}
               </span>
-              <span className="min-w-0 flex-1 truncate text-left text-[11.5px] text-ink-2">
-                {email ?? "Signed out"}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[12.5px] font-medium leading-tight text-ink">
+                  {displayName}
+                </span>
+                <span className="mt-0.5 block truncate text-2xs leading-tight text-ink-3">
+                  {email ?? "Signed out"}
+                </span>
               </span>
-              <ChevronDownIcon className="h-3.5 w-3.5 flex-none text-ink-3" />
+              <ChevronDownIcon
+                className="account-chevron h-3.5 w-3.5 flex-none text-ink-3"
+                aria-hidden="true"
+              />
             </button>
           </DropdownMenu.Trigger>
           <DropdownMenu.Portal>
@@ -250,24 +318,17 @@ export default function Sidebar({
               side="top"
               align="start"
               sideOffset={6}
-              className="menu z-50 w-52 rounded-lg border border-line bg-surface p-1 shadow-float"
+              className="menu z-50 w-60 rounded-2xl border border-line bg-surface p-1.5 shadow-float"
               style={{
                 transformOrigin:
                   "var(--radix-dropdown-menu-content-transform-origin)"
               }}
             >
               <DropdownMenu.Item
-                className="menu-item"
-                onSelect={onOpenSettings}
-              >
-                <SettingsIcon className="h-3.5 w-3.5" />
-                Settings
-              </DropdownMenu.Item>
-              <DropdownMenu.Separator className="my-1 h-px bg-line" />
-              <DropdownMenu.Item
                 className="menu-item text-danger"
                 onSelect={onLogout}
               >
+                <LogoutIcon className="h-3.5 w-3.5" />
                 Sign out
               </DropdownMenu.Item>
             </DropdownMenu.Content>
@@ -285,7 +346,7 @@ export default function Sidebar({
       <ConfirmDialog
         open={!!deleteTarget}
         title="Delete conversation"
-        description={`"${deleteTarget?.title ?? ""}" and its messages will be removed. Your documents stay in the library.`}
+        description={`"${deleteTarget?.title ?? ""}" and its messages will be removed. This cannot be undone.`}
         confirmLabel="Delete"
         destructive
         onOpenChange={(open) => !open && setDeleteTarget(null)}

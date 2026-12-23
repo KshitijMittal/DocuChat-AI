@@ -9,14 +9,14 @@ const baseProps = {
   hasKey: false,
   onReasoningChange: vi.fn(),
   onPersonaChange: vi.fn(),
-  onOpenSettings: vi.fn()
+  onOpenApiKey: vi.fn()
 };
 
 describe("ModelMenu", () => {
   it("shows the fixed model as static text on the trigger", () => {
     render(<ModelMenu {...baseProps} />);
 
-    expect(screen.getByText("gemini-3.6-flash")).toBeInTheDocument();
+    expect(screen.getByText("gemini-3.5-flash-lite")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: /model and answer preferences/i })
     ).toBeInTheDocument();
@@ -30,25 +30,29 @@ describe("ModelMenu", () => {
       screen.getByRole("button", { name: /model and answer preferences/i })
     );
 
-    expect(screen.getByRole("menuitemradio", { name: /Strict/i })).toBeInTheDocument();
-    expect(screen.getByRole("menuitemradio", { name: /Formal/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitemradio", { name: /Strict/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitemradio", { name: /Formal/i })
+    ).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: /API key/i })).toBeInTheDocument();
     expect(
-      screen.queryByRole("menuitemradio", { name: /gemini-3\.6-flash/i })
+      screen.queryByRole("menuitemradio", { name: /gemini-3\.5-flash-lite/i })
     ).toBeNull();
   });
 
-  it("reports persona, reasoning and settings selections", async () => {
+  it("reports persona, reasoning and API key selections", async () => {
     const user = userEvent.setup();
     const onPersonaChange = vi.fn();
     const onReasoningChange = vi.fn();
-    const onOpenSettings = vi.fn();
+    const onOpenApiKey = vi.fn();
     render(
       <ModelMenu
         {...baseProps}
         onPersonaChange={onPersonaChange}
         onReasoningChange={onReasoningChange}
-        onOpenSettings={onOpenSettings}
+        onOpenApiKey={onOpenApiKey}
       />
     );
 
@@ -68,6 +72,6 @@ describe("ModelMenu", () => {
       screen.getByRole("button", { name: /model and answer preferences/i })
     );
     await user.click(screen.getByRole("menuitem", { name: /API key/i }));
-    expect(onOpenSettings).toHaveBeenCalled();
+    expect(onOpenApiKey).toHaveBeenCalled();
   });
 });

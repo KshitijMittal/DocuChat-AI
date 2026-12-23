@@ -1,28 +1,59 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ChatMessage, Source } from "../lib/types";
-import Message from "./Message";
+import { useRotatingStatus } from "../lib/statusPhrases";
+import Message, { stripLeadingGreeting } from "./Message";
 
 interface Props {
+  conversationId: string;
   messages: ChatMessage[];
-  thinking: boolean;
   freshIds: Set<string>;
+  hasDocuments?: boolean;
+  busy?: boolean;
   onSourceClick: (source: Source) => void;
+  onEditMessage?: (messageId: string, content: string) => void;
+  onRetry?: (messageId: string) => void;
+  onFollowupSelect?: (question: string) => void;
 }
 
 export default function ChatView({
+  conversationId,
   messages,
-  thinking,
   freshIds,
-  onSourceClick
+  hasDocuments = true,
+  busy = false,
+  onSourceClick,
+  onEditMessage,
+  onRetry,
+  onFollowupSelect
 }: Props) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
   const stickRef = useRef(true);
+
+  const last = messages[messages.length - 1];
+  const waiting =
+    !!last && last.role === "assistant" && !!last.thinking;
+  const streaming =
+    !!last && last.role === "assistant" && !!last.streaming && !waiting;
+  const phrase = useRotatingStatus(conversationId, waiting);
 
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el || !stickRef.current) return;
     el.scrollTop = el.scrollHeight;
-  }, [messages, thinking]);
+  }, [messages, waiting]);
+
+  // Keep the newest line in view while a reply types out word by word.
+  useEffect(() => {
+    const el = scrollRef.current;
+    const content = contentRef.current;
+    if (!el || !content || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (stickRef.current) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, []);
 
   function onScroll() {
     const el = scrollRef.current;
@@ -31,24 +62,31 @@ export default function ChatView({
       el.scrollHeight - el.scrollTop - el.clientHeight < 120;
   }
 
-  const empty = messages.length === 0 && !thinking;
+  const empty = messages.length === 0;
 
-  // Screen-reader status: retrieval, then stream start, then the final answer.
-  // Deliberately not per-token — a live region on streaming text is unusable.
-  const last = messages[messages.length - 1];
-  const streaming = !!last && last.role === "assistant" && !!last.streaming;
+  // Screen-reader status: one stable polite announcement per phase. The
+  // rotating visual phrase is aria-hidden, so swaps are never announced.
+  const lastError = last?.error ?? "";
+  const lastStatus = last?.status ?? "";
   const finalText =
-    last && last.role === "assistant" && !last.streaming
-      ? last.error || last.content
+    last &&
+    last.role === "assistant" &&
+    !last.thinking &&
+    !last.streaming &&
+    !lastError &&
+    lastStatus !== "stopped"
+      ? stripLeadingGreeting(last.content)
       : "";
   const [announcement, setAnnouncement] = useState("");
 
   useEffect(() => {
-    if (thinking) setAnnouncement("Retrieving sources");
+    if (waiting) setAnnouncement("Waiting for the answer");
     else if (streaming) setAnnouncement("Answer streaming");
+    else if (lastError) setAnnouncement(`Answer failed. ${lastError}`);
+    else if (lastStatus === "stopped") setAnnouncement("Answer stopped");
     else if (finalText) setAnnouncement(`Answer complete. ${finalText}`);
     else setAnnouncement("");
-  }, [thinking, streaming, finalText]);
+  }, [waiting, streaming, finalText, lastError, lastStatus]);
 
   return (
     <div
@@ -62,6 +100,7 @@ export default function ChatView({
       {/* mt-auto docks a short transcript above the composer instead of
           stranding it under the header. It resolves to 0 once content overflows. */}
       <div
+        ref={contentRef}
         className={`mx-auto w-full max-w-[720px] px-5 py-8 sm:px-6 ${
           empty ? "" : "mt-auto"
         }`}
@@ -70,29 +109,50 @@ export default function ChatView({
           <div className="flex flex-col items-center py-28 text-center">
             <div className="rule-ticks w-16 opacity-40" aria-hidden="true" />
             <p className="mt-4 text-md text-ink-2">
-              Ask anything about this document.
+              {hasDocuments
+                ? "Start with a question about this document."
+                : "Upload a PDF to start asking."}
             </p>
             <p className="mt-1 text-xs text-ink-3">
-              Answers arrive with page-level footnotes.
+              {hasDocuments
+                ? "Replies cite the page they came from."
+                : "Documents are bound to the chat they are uploaded in."}
             </p>
           </div>
         ) : (
           <div className="flex flex-col gap-6">
-            {messages.map((m) => (
-              <Message
-                key={m.id}
-                message={m}
-                entrance={freshIds.has(m.id)}
-                onSourceClick={onSourceClick}
-              />
-            ))}
-
-            {thinking && (
-              <div className="flex items-center gap-2">
-                <span className="signal-dot" />
-                <span className="label">Retrieving sources</span>
-              </div>
-            )}
+            {messages.map((m, i) => {
+              if (m.role === "assistant" && m.thinking && !m.content) {
+                return (
+                  <div
+                    key={m.id}
+                    className="flex items-center gap-2.5"
+                    aria-hidden="true"
+                  >
+                    <span className="signal-dot" />
+                    <span
+                      key={phrase}
+                      className="status-phrase text-sm font-medium text-ink-2"
+                    >
+                      {phrase || "Thinking"}
+                    </span>
+                  </div>
+                );
+              }
+              return (
+                <Message
+                  key={m.id}
+                  message={m}
+                  entrance={freshIds.has(m.id)}
+                  hasLater={messages.slice(i + 1).some((m) => m.role === "user")}
+                  busy={busy}
+                  onSourceClick={onSourceClick}
+                  onEditMessage={onEditMessage}
+                  onRetry={onRetry ? () => onRetry(m.id) : undefined}
+                  onFollowupSelect={onFollowupSelect}
+                />
+              );
+            })}
           </div>
         )}
       </div>
