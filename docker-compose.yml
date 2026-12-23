@@ -18,6 +18,9 @@ services:
       - SUPABASE_ANON_KEY=${SUPABASE_ANON_KEY}
       - GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.6-flash}
       - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:5173}
+      - SENTRY_DSN=${SENTRY_DSN:-}
+      - VITE_SENTRY_DSN=${VITE_SENTRY_DSN:-}
+      - SENTRY_CRON_MONITOR=${SENTRY_CRON_MONITOR:-}
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:7860/health"]

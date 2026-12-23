@@ -1,4 +1,4 @@
-name: CI - Lint, Type Check & Build
+name: CI - Lint, Type Check, Test & Build
 
 on:
   push:
@@ -26,8 +26,14 @@ jobs:
         run: flake8 api/ rag/ db/ --count --show-source --statistics
       - name: Type check with mypy
         run: mypy api/ rag/ db/ --ignore-missing-imports
-      - name: Test with pytest
-        run: pytest -q
+      - name: Test with pytest and coverage
+        run: pytest -q --cov=api --cov=db --cov=rag --cov-report=xml --cov-report=term
+      - name: Upload backend coverage to Codecov
+        uses: codecov/codecov-action@v4
+        with:
+          files: ./coverage.xml
+          flags: backend
+          fail_ci_if_error: false
 
   frontend:
     runs-on: ubuntu-latest
@@ -42,8 +48,16 @@ jobs:
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
       - name: Install
-        run: npm install
-      - name: Test (vitest)
-        run: npm test
+        run: npm ci
+      - name: Type check
+        run: npm run typecheck
+      - name: Test with coverage (vitest)
+        run: npm run test:coverage
       - name: Build (tsc + vite)
         run: npm run build
+      - name: Upload frontend coverage to Codecov
+        uses: codecov/codecov-action@v4
+        with:
+          files: ./frontend/coverage/lcov.info
+          flags: frontend
+          fail_ci_if_error: false

@@ -16,11 +16,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - name: Install Supabase client
-        run: pip install "supabase>=2.6.0"
+      - name: Install Supabase and Sentry clients
+        run: pip install "supabase>=2.6.0" "sentry-sdk>=2.0.0"
       - name: Ping Space and database
         env:
           SPACE_URL: ${{ secrets.SPACE_URL }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+          SENTRY_CRON_MONITOR: ${{ vars.SENTRY_CRON_MONITOR }}
         run: python heartbeat/pulse.py

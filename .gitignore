@@ -60,7 +60,9 @@ venv.bak/
 # Pytest
 .pytest_cache/
 .coverage
+coverage.xml
 htmlcov/
+coverage/
 
 # Type checker cache
 .mypy_cache/

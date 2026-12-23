@@ -5,7 +5,12 @@ export default defineConfig({
   plugins: [react()],
   test: {
     environment: "jsdom",
-    setupFiles: ["./src/test/setup.ts"]
+    setupFiles: ["./src/test/setup.ts"],
+    coverage: {
+      provider: "v8",
+      reporter: ["text", "lcov"],
+      reportsDirectory: "coverage"
+    }
   },
   server: {
     port: 5173,
@@ -16,6 +21,7 @@ export default defineConfig({
       "/usage": "http://localhost:8000",
       "/health": "http://localhost:8000",
       "/documents": "http://localhost:8000",
+      "/config": "http://localhost:8000",
       "/api": "http://localhost:8000"
     }
   }

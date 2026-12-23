@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import os
 import urllib.request
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 import supabase
 
@@ -44,6 +46,27 @@ def ping_supabase() -> None:
         print(f"Supabase ping failed: {exc}")
 
 
+@contextmanager
+def _cron_monitor() -> Iterator[None]:
+    """Wrap the run in a Sentry cron check-in only when SENTRY_DSN is set."""
+    dsn = (os.environ.get("SENTRY_DSN") or "").strip()
+    if not dsn:
+        yield
+        return
+    import sentry_sdk
+    from sentry_sdk.crons import monitor
+
+    sentry_sdk.init(dsn=dsn, traces_sample_rate=0)
+    slug = os.environ.get("SENTRY_CRON_MONITOR", "docuchat-heartbeat")
+    with monitor(monitor_slug=slug):
+        yield
+
+
+def main() -> None:
+    with _cron_monitor():
+        ping_space()
+        ping_supabase()
+
+
 if __name__ == "__main__":
-    ping_space()
-    ping_supabase()
+    main()

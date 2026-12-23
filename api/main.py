@@ -23,6 +23,19 @@ from api.config import settings  # noqa: E402
 from api.routers import auth, chat, conversations, documents, profile, usage  # noqa: E402
 
 
+def init_sentry() -> bool:
+    """Enable error reporting only when SENTRY_DSN is configured."""
+    dsn = os.environ.get("SENTRY_DSN", "").strip()
+    if not dsn:
+        return False
+    import sentry_sdk
+
+    sentry_sdk.init(dsn=dsn, traces_sample_rate=0.1)
+    return True
+
+
+init_sentry()
+
 app = FastAPI(
     title="DocuChat AI API",
     description="RAG chatbot API — hybrid retrieval + cited streaming answers.",
@@ -48,6 +61,13 @@ app.include_router(usage.router)
 @app.get("/health")
 def health() -> dict:
     return {"status": "ok"}
+
+
+@app.get("/config")
+def public_config() -> dict:
+    # Sentry DSNs are public client identifiers; the SPA fetches this at
+    # runtime so HF Spaces secrets work without rebuilding the image.
+    return {"sentry_dsn": os.environ.get("VITE_SENTRY_DSN", "").strip()}
 
 
 # ──────────────────────────────────────────────
