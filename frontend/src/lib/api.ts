@@ -2,11 +2,16 @@ import type {
   AuthResponse,
   Conversation,
   DocumentItem,
+  DocumentPreview,
   Profile,
-  Source,
+  StoredMessage,
   Usage
 } from "./types";
-import { tokenStore, refreshAccessToken } from "./token";
+import {
+  tokenStore,
+  refreshAccessToken,
+  expireSession
+} from "./token";
 
 export const API_BASE: string = import.meta.env.VITE_API_URL ?? "";
 
@@ -56,11 +61,23 @@ async function request<T>(
   // Access token likely expired: try to refresh once and retry transparently.
   if (res.status === 401 && useAuth && opts.retry !== false) {
     const refreshed = await refreshAccessToken();
-    if (refreshed) res = await doFetch();
+    if (refreshed === "ok") {
+      res = await doFetch();
+    } else if (refreshed === "invalid") {
+      unauthorizedHandler?.();
+      throw new Error("Session expired. Please sign in again.");
+    } else {
+      throw new Error(
+        "Authentication service is temporarily unavailable. Try again."
+      );
+    }
   }
 
   if (!res.ok) {
-    if (res.status === 401 && useAuth) unauthorizedHandler?.();
+    if (res.status === 401 && useAuth) {
+      expireSession();
+      unauthorizedHandler?.();
+    }
     let message = `Request failed (${res.status})`;
     try {
       const body = await res.json();
@@ -135,8 +152,8 @@ export async function deleteConversation(id: string): Promise<void> {
 
 export async function getConversationMessages(
   id: string
-): Promise<{ role: string; content: string; sources?: Source[] | null }[]> {
-  return request<{ role: string; content: string; sources?: Source[] | null }[]>(
+): Promise<StoredMessage[]> {
+  return request<StoredMessage[]>(
     "GET",
     `/conversations/${id}/messages`
   );
@@ -144,6 +161,48 @@ export async function getConversationMessages(
 
 export async function getDocuments(): Promise<DocumentItem[]> {
   return request<DocumentItem[]>("GET", "/documents");
+}
+
+export async function getDocumentPreview(
+  id: string
+): Promise<DocumentPreview> {
+  return request<DocumentPreview>("GET", `/documents/${id}/preview`);
+}
+
+export async function getDocumentFile(id: string): Promise<Blob> {
+  const path = `/documents/${id}/file`;
+  const doFetch = () => {
+    const token = tokenStore.access;
+    return fetch(`${API_BASE}${path}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    });
+  };
+  let res = await doFetch();
+  if (res.status === 401) {
+    const refreshed = await refreshAccessToken();
+    if (refreshed === "ok") {
+      res = await doFetch();
+    } else if (refreshed === "invalid") {
+      expireSession();
+      unauthorizedHandler?.();
+      throw new Error("Session expired. Please sign in again.");
+    } else {
+      throw new Error(
+        "Authentication service is temporarily unavailable. Try again."
+      );
+    }
+  }
+  if (!res.ok) {
+    let message = `Request failed (${res.status})`;
+    try {
+      const body = await res.json();
+      if (body && typeof body.detail === "string") message = body.detail;
+    } catch {
+      /* ignore */
+    }
+    throw new Error(message);
+  }
+  return res.blob();
 }
 
 export async function deleteDocument(id: string): Promise<void> {

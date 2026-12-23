@@ -8,7 +8,13 @@ import {
   type ReactNode
 } from "react";
 import { login as apiLogin, signup as apiSignup } from "../lib/api";
-import { tokenStore, ensureFreshToken } from "../lib/token";
+import {
+  tokenStore,
+  ensureFreshToken,
+  isExpired,
+  AUTH_EVENT,
+  SESSION_EXPIRED_EVENT
+} from "../lib/token";
 import type { AuthResponse } from "../lib/types";
 
 interface AuthState {
@@ -17,6 +23,8 @@ interface AuthState {
   userId: string | null;
   email: string | null;
   isAuthenticated: boolean;
+  /** True after the session was explicitly rejected (not a transient outage). */
+  sessionExpired: boolean;
   login: (email: string, password: string) => Promise<void>;
   /** Resolves false when the account needs email confirmation. */
   signup: (email: string, password: string) => Promise<boolean>;
@@ -34,29 +42,79 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
   const [userId, setUserId] = useState<string | null>(() => tokenStore.userId);
   const [email, setEmail] = useState<string | null>(() => tokenStore.email);
+  const [sessionExpired, setSessionExpired] = useState(false);
+
+  const sync = useCallback(() => {
+    setAccessToken(tokenStore.access);
+    setRefreshToken(tokenStore.refresh);
+    setUserId(tokenStore.userId);
+    setEmail(tokenStore.email);
+  }, []);
+
+  /* Keep in sync with token refreshes/expiry (including other tabs). */
+  useEffect(() => {
+    const onExpired = () => {
+      sync();
+      setSessionExpired(true);
+    };
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === "dc_session_expired") {
+        setSessionExpired(true);
+        return;
+      }
+      if (!e.key || e.key.startsWith("dc_")) sync();
+    };
+    window.addEventListener(AUTH_EVENT, sync);
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(AUTH_EVENT, sync);
+      window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [sync]);
 
   /* Keep the session alive: refresh the access token before it expires so the
-   * user stays signed in across long idle periods (hours/days). */
+   * user stays signed in across long idle periods. Transient failures retry. */
   useEffect(() => {
-    if (!tokenStore.isSignedIn()) return;
-    void ensureFreshToken();
-    const interval = setInterval(() => void ensureFreshToken(), 5 * 60 * 1000);
+    if (!accessToken) return;
+    let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const refresh = async () => {
+      const ok = await ensureFreshToken();
+      if (
+        !ok &&
+        !cancelled &&
+        tokenStore.isSignedIn() &&
+        isExpired(tokenStore.access, 0)
+      ) {
+        retryTimer = setTimeout(() => void refresh(), 10_000);
+      }
+    };
+
+    void refresh();
+    const interval = setInterval(() => void refresh(), 5 * 60 * 1000);
     const onVisible = () => {
-      if (document.visibilityState === "visible") void ensureFreshToken();
+      if (document.visibilityState === "visible") void refresh();
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
+      cancelled = true;
       clearInterval(interval);
+      if (retryTimer) clearTimeout(retryTimer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, []);
+  }, [accessToken]);
 
   const apply = useCallback((auth: AuthResponse) => {
     tokenStore.set(auth);
+    localStorage.removeItem("dc_session_expired");
     setAccessToken(auth.access_token);
     setRefreshToken(auth.refresh_token);
     setUserId(auth.user_id);
     setEmail(auth.email);
+    setSessionExpired(false);
   }, []);
 
   const login = useCallback(
@@ -79,10 +137,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(() => {
     tokenStore.clear();
+    localStorage.removeItem("dc_session_expired");
     setAccessToken(null);
     setRefreshToken(null);
     setUserId(null);
     setEmail(null);
+    setSessionExpired(false);
   }, []);
 
   const value = useMemo<AuthState>(
@@ -92,11 +152,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       userId,
       email,
       isAuthenticated: !!accessToken,
+      sessionExpired,
       login,
       signup,
       logout
     }),
-    [accessToken, refreshToken, userId, email, login, signup, logout]
+    [
+      accessToken,
+      refreshToken,
+      userId,
+      email,
+      sessionExpired,
+      login,
+      signup,
+      logout
+    ]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

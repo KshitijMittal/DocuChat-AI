@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import Landing from "./Landing";
 import { AuthProvider } from "../context/AuthContext";
@@ -40,5 +40,19 @@ describe("Landing", () => {
       await screen.findByText(/check your inbox/i)
     ).toBeInTheDocument();
     expect(signup).toHaveBeenCalledWith("a@b.co", "secret1");
+  });
+
+  it("tells the user when their session expired", () => {
+    render(
+      <AuthProvider>
+        <Landing />
+      </AuthProvider>
+    );
+    act(() => {
+      window.dispatchEvent(new Event("dc:session-expired"));
+    });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /your session expired/i
+    );
   });
 });

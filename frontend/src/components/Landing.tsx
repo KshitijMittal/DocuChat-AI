@@ -23,7 +23,7 @@ const FEATURES = [
 ];
 
 export default function Landing() {
-  const { login, signup } = useAuth();
+  const { login, signup, sessionExpired } = useAuth();
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -155,6 +155,16 @@ export default function Landing() {
                 className="field"
               />
             </div>
+
+            {sessionExpired && !notice && (
+              <p
+                role="status"
+                className="rounded border border-warning/40 bg-warning/10 px-2.5 py-2 text-xs leading-relaxed text-ink-2"
+              >
+                Your session expired. Sign in again to continue where you left
+                off.
+              </p>
+            )}
 
             {error && (
               <p className="rounded border border-danger/40 bg-danger/10 px-2.5 py-2 text-xs leading-relaxed text-danger">

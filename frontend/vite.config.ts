@@ -15,14 +15,14 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      "/auth": "http://localhost:8000",
-      "/conversations": "http://localhost:8000",
-      "/profile": "http://localhost:8000",
-      "/usage": "http://localhost:8000",
-      "/health": "http://localhost:8000",
-      "/documents": "http://localhost:8000",
-      "/config": "http://localhost:8000",
-      "/api": "http://localhost:8000"
+      "/auth": "http://127.0.0.1:8000",
+      "/conversations": "http://127.0.0.1:8000",
+      "/profile": "http://127.0.0.1:8000",
+      "/usage": "http://127.0.0.1:8000",
+      "/health": "http://127.0.0.1:8000",
+      "/documents": "http://127.0.0.1:8000",
+      "/config": "http://127.0.0.1:8000",
+      "/api": "http://127.0.0.1:8000"
     }
   }
 });
