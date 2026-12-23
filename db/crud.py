@@ -12,9 +12,18 @@ NOT NULL foreign key.
 
 from __future__ import annotations
 
+import logging
+import re
 from typing import List, Optional, cast
 
 from db.database import get_admin_supabase, get_user_supabase
+
+logger = logging.getLogger(__name__)
+
+
+def _clean_title(title: str) -> str:
+    """Drop the legacy generated prefix ("Chat about report.pdf")."""
+    return re.sub(r"^Chat about[\s:]+", "", title or "", flags=re.IGNORECASE).strip() or title
 
 
 # ──────────────────────────────────────────────
@@ -28,6 +37,7 @@ def create_document(
     total_pages: int,
     total_chunks: int,
     storage_path: Optional[str] = None,
+    status: str = "ready",
 ) -> dict:
     """Create a document record owned by *user_id*."""
     supabase = get_user_supabase()
@@ -40,7 +50,7 @@ def create_document(
                 "storage_path": storage_path,
                 "total_pages": total_pages,
                 "total_chunks": total_chunks,
-                "status": "ready",
+                "status": status,
             }
         )
         .execute()
@@ -66,13 +76,54 @@ def get_document(document_id: str) -> Optional[dict]:
     supabase = get_user_supabase()
     result = (
         supabase.table("documents")
-        .select("id,storage_path")
+        .select("id,storage_path,filename")
         .eq("id", document_id)
         .limit(1)
         .execute()
     )
     rows = result.data or []
     return cast(Optional[dict], rows[0] if rows else None)
+
+
+def get_document_preview(
+    document_id: str, max_pages: int = 3, max_chars: int = 1200
+) -> Optional[dict]:
+    """Return document metadata plus a short extracted-text preview."""
+    supabase = get_user_supabase()
+    rows = (
+        supabase.table("documents")
+        .select("id,filename,total_pages,total_chunks,created_at")
+        .eq("id", document_id)
+        .limit(1)
+        .execute()
+    ).data or []
+    if not rows:
+        return None
+    doc = dict(cast(dict, rows[0]))
+    chunk_rows = (
+        supabase.table("chunks")
+        .select("page_num,content,parent_content")
+        .eq("document_id", document_id)
+        .order("page_num", desc=False)
+        .limit(24)
+        .execute()
+    ).data or []
+    pages: list[dict] = []
+    seen: set = set()
+    for row in cast(List[dict], chunk_rows):
+        page = row.get("page_num")
+        if page in seen:
+            continue
+        raw = row.get("parent_content") or row.get("content") or ""
+        text = " ".join(str(raw).split())
+        if not text:
+            continue
+        seen.add(page)
+        pages.append({"page_num": page, "text": text[:max_chars]})
+        if len(pages) >= max_pages:
+            break
+    doc["pages"] = pages
+    return doc
 
 
 def delete_document(document_id: str) -> None:
@@ -105,23 +156,26 @@ def delete_messages(conversation_id: str) -> None:
 # ──────────────────────────────────────────────
 
 
+# The deployed chunks.embedding column is NOT NULL. Documents whose embedding
+# step failed (status != 'ready') store this fixed unit vector and are excluded
+# from vector search; keyword search still retrieves them.
+_PLACEHOLDER_EMBEDDING = [0.0] * 767 + [1.0]
+
+
 def store_chunks(chunks: list[dict], document_id: str) -> None:
     """
-    Bulk insert chunks with embeddings.
+    Bulk insert chunks, with embeddings when available.
 
     Args:
         chunks: List of chunk dicts with 'content', 'parent_content',
-                'page_num', 'chunk_index', 'embedding' keys.
+                'page_num', 'chunk_index', and an optional 'embedding' key.
+                Missing embeddings store a placeholder and rely on keyword search.
         document_id: UUID of the parent document.
     """
     supabase = get_user_supabase()
     records = []
     for chunk in chunks:
-        if "embedding" not in chunk:
-            raise ValueError(
-                f"Chunk at index {chunk.get('chunk_index', '?')} is missing "
-                "'embedding' key. All chunks must be embedded before storing."
-            )
+        embedding = chunk.get("embedding")
         records.append(
             {
                 "document_id": document_id,
@@ -129,7 +183,7 @@ def store_chunks(chunks: list[dict], document_id: str) -> None:
                 "parent_content": chunk.get("parent_content"),
                 "page_num": chunk["page_num"],
                 "chunk_index": chunk["chunk_index"],
-                "embedding": chunk["embedding"],
+                "embedding": embedding if embedding is not None else _PLACEHOLDER_EMBEDDING,
             }
         )
     batch_size = 20
@@ -170,7 +224,32 @@ def get_conversations(user_id: str) -> List[dict]:
         .order("created_at", desc=True)
         .execute()
     )
-    return cast(List[dict], result.data)
+    rows = cast(List[dict], result.data)
+    ids = [str(row["id"]) for row in rows if row.get("id")]
+    latest: dict[str, str] = {}
+    if ids:
+        try:
+            activity = (
+                supabase.table("messages")
+                .select("conversation_id,created_at")
+                .in_("conversation_id", ids)
+                .order("created_at", desc=True)
+                .execute()
+            )
+            for msg in cast(List[dict], activity.data or []):
+                cid = msg.get("conversation_id")
+                ts = msg.get("created_at")
+                if cid and ts and str(cid) not in latest:
+                    latest[str(cid)] = str(ts)
+        except Exception as exc:
+            logger.warning("Could not load conversation activity: %s", exc)
+    for row in rows:
+        if isinstance(row.get("title"), str):
+            row["title"] = _clean_title(row["title"])
+        row["last_activity_at"] = (
+            latest.get(str(row.get("id"))) or row.get("created_at")
+        )
+    return rows
 
 
 def get_conversation(user_id: str, conversation_id: str) -> Optional[dict]:
@@ -183,7 +262,12 @@ def get_conversation(user_id: str, conversation_id: str) -> Optional[dict]:
         .eq("id", conversation_id)
         .execute()
     )
-    return cast(dict, result.data[0]) if result.data else None
+    if not result.data:
+        return None
+    row = dict(cast(dict, result.data[0]))
+    if isinstance(row.get("title"), str):
+        row["title"] = _clean_title(row["title"])
+    return row
 
 
 def delete_conversation(conversation_id: str) -> None:
@@ -200,6 +284,26 @@ def rename_conversation(conversation_id: str, title: str) -> None:
     ).execute()
 
 
+def attach_document(conversation_id: str, document_id: str) -> None:
+    """Bind an uploaded document to an existing conversation (forever)."""
+    supabase = get_user_supabase()
+    row = (
+        supabase.table("conversations")
+        .select("document_ids")
+        .eq("id", conversation_id)
+        .limit(1)
+        .execute()
+    ).data or []
+    if not row:
+        return
+    doc_ids = list(row[0].get("document_ids") or [])
+    if document_id not in doc_ids:
+        doc_ids.append(document_id)
+        supabase.table("conversations").update(
+            {"document_ids": doc_ids}
+        ).eq("id", conversation_id).execute()
+
+
 # ──────────────────────────────────────────────
 # Messages
 # ──────────────────────────────────────────────
@@ -210,18 +314,63 @@ def save_message(
     role: str,
     content: str,
     sources: Optional[list] = None,
+    *,
+    message_id: Optional[str] = None,
+    error: Optional[str] = None,
+    status: Optional[str] = None,
+    followups: Optional[list] = None,
 ) -> dict:
-    """Persist a message. RLS scopes the conversation to its owner."""
+    """Persist a message. RLS scopes the conversation to its owner.
+
+    Errored/stopped turns store their turn state and follow-up questions in a
+    small envelope inside the existing ``sources`` jsonb (no schema migration
+    needed); normal turns with sources keep storing a plain JSON array so
+    citations work unchanged.
+    """
     supabase = get_user_supabase()
     record: dict[str, object] = {
         "conversation_id": conversation_id,
         "role": role,
         "content": content,
     }
-    if sources:
+    if message_id:
+        record["id"] = message_id
+    if error is not None or status is not None:
+        envelope: dict[str, object] = {
+            "_turn": {"status": status or "error", "error": error}
+        }
+        if sources:
+            envelope["sources"] = sources
+        if followups:
+            envelope["_followups"] = followups
+        record["sources"] = envelope
+    elif followups:
+        envelope = {}
+        if sources:
+            envelope["sources"] = sources
+        envelope["_followups"] = followups
+        record["sources"] = envelope
+    elif sources:
         record["sources"] = sources
     result = supabase.table("messages").insert(record).execute()
     return cast(dict, result.data[0])
+
+
+def _decode_message(row: dict) -> dict:
+    """Unpack a stored turn-state / follow-up envelope into flat fields."""
+    sources = row.get("sources")
+    if isinstance(sources, dict) and (
+        "_turn" in sources or "_followups" in sources
+    ):
+        meta = sources.get("_turn") or {}
+        decoded = dict(row)
+        decoded["sources"] = sources.get("sources") or None
+        decoded["followups"] = sources.get("_followups") or None
+        if "_turn" in sources:
+            decoded["status"] = meta.get("status")
+            decoded["error"] = meta.get("error")
+        return decoded
+    return row
 
 
 def get_history(conversation_id: str, limit: int = 6) -> List[dict]:
@@ -245,12 +394,45 @@ def get_messages(conversation_id: str) -> List[dict]:
     supabase = get_user_supabase()
     result = (
         supabase.table("messages")
-        .select("role, content, sources")
+        .select("id, role, content, sources, created_at")
         .eq("conversation_id", conversation_id)
         .order("created_at", desc=False)
         .execute()
     )
-    return cast(List[dict], result.data)
+    return [_decode_message(m) for m in cast(List[dict], result.data)]
+
+
+def get_message(conversation_id: str, message_id: str) -> Optional[dict]:
+    """Return one message belonging to the conversation, or None."""
+    supabase = get_user_supabase()
+    result = (
+        supabase.table("messages")
+        .select("id, role, content, created_at")
+        .eq("conversation_id", conversation_id)
+        .eq("id", message_id)
+        .limit(1)
+        .execute()
+    )
+    rows = result.data or []
+    return cast(Optional[dict], rows[0] if rows else None)
+
+
+def delete_messages_from(conversation_id: str, message_id: str) -> bool:
+    """Delete *message_id* and every message created after it."""
+    supabase = get_user_supabase()
+    rows = (
+        supabase.table("messages")
+        .select("id")
+        .eq("conversation_id", conversation_id)
+        .order("created_at", desc=False)
+        .execute()
+    ).data or []
+    ids = [r["id"] for r in rows]
+    if message_id not in ids:
+        return False
+    doomed = ids[ids.index(message_id):]
+    supabase.table("messages").delete().in_("id", doomed).execute()
+    return True
 
 
 # ──────────────────────────────────────────────

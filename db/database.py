@@ -53,9 +53,12 @@ def _service_key() -> str:
 def _anon_key() -> str:
     key = os.environ.get("SUPABASE_ANON_KEY")
     if not key:
-        # Fall back to the service key so local/dev runs still work, but this
-        # disables RLS enforcement at the database layer.
-        return _service_key()
+        # Never fall back to the service_role key: an anon client carrying a
+        # service key would silently bypass RLS for every user query.
+        raise ValueError(
+            "SUPABASE_ANON_KEY must be set. Check your .env file or "
+            "Hugging Face Space secrets."
+        )
     return key
 
 

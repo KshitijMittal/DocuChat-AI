@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import os
 
+import httpx
 from fastapi import APIRouter, HTTPException, status
 from supabase import create_client
+from supabase_auth import errors as auth_errors
 
 from api.schemas import AuthResponse, LoginRequest, RefreshRequest
 from db import crud
@@ -13,11 +15,50 @@ from db import crud
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
+def _invalid_refresh_error(exc: Exception) -> bool:
+    """True only when Supabase explicitly rejected the refresh token."""
+    if isinstance(
+        exc,
+        (
+            auth_errors.AuthInvalidJwtError,
+            auth_errors.AuthSessionMissingError,
+        ),
+    ):
+        return True
+    if isinstance(exc, auth_errors.AuthRetryableError):
+        return False
+    if isinstance(exc, auth_errors.AuthApiError):
+        code = getattr(exc, "status", None)
+        if isinstance(code, int) and code in (400, 401, 403, 404, 422):
+            return True
+        if isinstance(code, int) and (code >= 500 or code == 429):
+            return False
+        text = str(exc).lower()
+        return any(
+            needle in text
+            for needle in (
+                "invalid",
+                "expired",
+                "refresh token",
+                "not found",
+                "revoked",
+            )
+        )
+    if isinstance(exc, (httpx.HTTPError, ConnectionError, TimeoutError, OSError)):
+        return False
+    return False
+
+
 def _client():
-    return create_client(
-        os.environ.get("SUPABASE_URL", ""),
-        os.environ.get("SUPABASE_ANON_KEY") or os.environ.get("SUPABASE_SERVICE_KEY", ""),
-    )
+    url = os.environ.get("SUPABASE_URL", "")
+    anon_key = os.environ.get("SUPABASE_ANON_KEY", "")
+    # Auth calls must run on the anon key; a service_role client bypasses RLS.
+    if not url or not anon_key:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Authentication service is not configured.",
+        )
+    return create_client(url, anon_key)
 
 
 @router.post("/login", response_model=AuthResponse)
@@ -47,9 +88,11 @@ def login(req: LoginRequest) -> AuthResponse:
         session = try_sign_in()
 
     if not session:
+        # Generic message only: raw Supabase/auth errors can reveal whether an
+        # email is registered or leak upstream details.
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Authentication failed: {last_error}",
+            detail="Invalid email or password.",
         )
 
     try:
@@ -84,9 +127,10 @@ def signup(req: LoginRequest) -> AuthResponse:
     try:
         res = client.auth.sign_up({"email": req.email, "password": req.password})
     except Exception as exc:
+        logger_auth(exc)
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Sign-up failed: {exc}",
+            detail="Could not create an account with those details.",
         ) from exc
     session = res.session if hasattr(res, "session") else None
     if not session:
@@ -121,16 +165,21 @@ def refresh(req: RefreshRequest) -> AuthResponse:
     try:
         res = client.auth.refresh_session(req.refresh_token)
     except Exception as exc:  # pragma: no cover - network/validation
+        if _invalid_refresh_error(exc):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Session expired. Please sign in again.",
+            ) from exc
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Session expired: {exc}",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Authentication service is temporarily unavailable. Try again.",
         ) from exc
 
     session = res.session if hasattr(res, "session") else None
     if not session or not session.access_token:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Session expired.",
+            detail="Session expired. Please sign in again.",
         )
 
     user = res.user if hasattr(res, "user") else None

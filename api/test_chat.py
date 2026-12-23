@@ -66,7 +66,10 @@ class TestChatSSE:
 
         assert res.status_code == 200
         assert _events(res) == [
-            {"type": "error", "message": "Chat error: gemini down"}
+            {
+                "type": "error",
+                "message": "Something went wrong. Try again in a moment.",
+            }
         ]
 
 

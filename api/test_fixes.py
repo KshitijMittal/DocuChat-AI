@@ -64,7 +64,34 @@ class TestDeleteDocumentPrunesConversations(unittest.TestCase):
 
 
 class TestStreamChatScope(unittest.IsolatedAsyncioTestCase):
-    async def test_unscoped_conversation_searches_all_documents(self) -> None:
+    async def test_unscoped_conversation_never_searches_all_documents(self) -> None:
+        user = {"user_id": "u1", "email": "e@x", "token": "t"}
+
+        with (
+            patch.object(rag, "_install"),
+            patch.object(
+                rag.crud, "get_conversation",
+                return_value={"id": "c1", "document_ids": []},
+            ),
+            patch.object(rag.crud, "get_documents") as get_documents,
+            patch.object(rag.crud, "save_message"),
+            patch.object(rag, "GeminiEmbedder") as embedder_cls,
+            patch.object(rag, "HybridRetriever") as ret_cls,
+        ):
+            events = [
+                event
+                async for event in rag.stream_chat(
+                    user, "c1", "q", "Formal", "Strict"
+                )
+            ]
+
+        get_documents.assert_not_called()
+        embedder_cls.assert_not_called()
+        ret_cls.assert_not_called()
+        self.assertEqual(events[-1]["type"], "error")
+        self.assertIn("no document", events[-1]["message"].lower())
+
+    async def test_search_only_uses_the_conversation_document_ids(self) -> None:
         user = {"user_id": "u1", "email": "e@x", "token": "t"}
 
         async def fake_stream(*_args: Any, **_kwargs: Any):
@@ -74,11 +101,7 @@ class TestStreamChatScope(unittest.IsolatedAsyncioTestCase):
             patch.object(rag, "_install"),
             patch.object(
                 rag.crud, "get_conversation",
-                return_value={"id": "c1", "document_ids": []},
-            ),
-            patch.object(
-                rag.crud, "get_documents",
-                return_value=[{"id": "d1"}, {"id": "d2"}],
+                return_value={"id": "c1", "document_ids": ["d1"]},
             ),
             patch.object(rag.crud, "get_history", return_value=[]),
             patch.object(rag.crud, "save_message"),
@@ -97,7 +120,7 @@ class TestStreamChatScope(unittest.IsolatedAsyncioTestCase):
                 )
             ]
 
-        ret_cls.assert_called_once_with(doc_ids=["d1", "d2"], embedder=ANY)
+        ret_cls.assert_called_once_with(doc_ids=["d1"], embedder=ANY)
         self.assertEqual(events[-1], {"type": "done"})
 
 

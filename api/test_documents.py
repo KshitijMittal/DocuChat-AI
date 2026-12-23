@@ -113,7 +113,7 @@ class TestGetDocumentLookup(unittest.TestCase):
             row = documents.crud.get_document("d1")
 
         self.assertEqual(row, {"id": "d1", "storage_path": "u1/a.pdf"})
-        query.select.assert_called_once_with("id,storage_path")
+        query.select.assert_called_once_with("id,storage_path,filename")
         query.eq.assert_called_once_with("id", "d1")
 
     def test_returns_none_when_no_row_matches(self) -> None:
@@ -128,6 +128,75 @@ class TestGetDocumentLookup(unittest.TestCase):
             row = documents.crud.get_document("missing")
 
         self.assertIsNone(row)
+
+
+class TestGetDocumentFile(unittest.IsolatedAsyncioTestCase):
+    async def test_streams_pdf_inline_for_owner(self) -> None:
+        supabase = MagicMock()
+        supabase.storage.from_.return_value.download.return_value = b"%PDF-1.7"
+        with (
+            patch.object(
+                documents.crud,
+                "get_document",
+                return_value={"id": "d1", "storage_path": "u1/abc/report.pdf"},
+            ),
+            patch.object(
+                documents.database,
+                "get_user_supabase",
+                return_value=supabase,
+            ),
+        ):
+            res = await documents.get_document_file("d1", user=USER)
+
+        supabase.storage.from_.assert_called_once_with("documents")
+        supabase.storage.from_.return_value.download.assert_called_once_with(
+            "u1/abc/report.pdf"
+        )
+        self.assertEqual(res.media_type, "application/pdf")
+        self.assertEqual(res.body, b"%PDF-1.7")
+        self.assertIn("inline", res.headers["content-disposition"])
+        self.assertIn("no-store", res.headers["cache-control"])
+
+    async def test_legacy_row_falls_back_to_original_storage_path(self) -> None:
+        supabase = MagicMock()
+        supabase.storage.from_.return_value.download.return_value = b"%PDF-1.7"
+        with (
+            patch.object(
+                documents.crud,
+                "get_document",
+                return_value={
+                    "id": "d1",
+                    "filename": "Roadmap.pdf",
+                    "storage_path": None,
+                },
+            ),
+            patch.object(
+                documents.database,
+                "get_user_supabase",
+                return_value=supabase,
+            ),
+        ):
+            res = await documents.get_document_file("d1", user=USER)
+
+        supabase.storage.from_.return_value.download.assert_called_once_with(
+            "u1/Roadmap.pdf"
+        )
+        self.assertEqual(res.body, b"%PDF-1.7")
+
+    async def test_missing_row_or_file_is_404(self) -> None:
+        with patch.object(documents.crud, "get_document", return_value=None):
+            with self.assertRaises(HTTPException) as caught:
+                await documents.get_document_file("nope", user=USER)
+        self.assertEqual(caught.exception.status_code, 404)
+
+        with patch.object(
+            documents.crud,
+            "get_document",
+            return_value={"id": "d1", "storage_path": None},
+        ):
+            with self.assertRaises(HTTPException) as caught:
+                await documents.get_document_file("d1", user=USER)
+        self.assertEqual(caught.exception.status_code, 404)
 
 
 if __name__ == "__main__":

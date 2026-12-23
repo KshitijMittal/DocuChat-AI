@@ -25,11 +25,20 @@ async def chat(
     async def event_gen():
         try:
             async for event in rag.stream_chat(
-                user, req.conversation_id, req.message, req.persona, req.reasoning
+                user,
+                req.conversation_id,
+                req.message,
+                req.persona,
+                req.reasoning,
+                edit_message_id=req.edit_message_id,
+                message_id=req.message_id,
+                assistant_message_id=req.assistant_message_id,
             ):
                 yield sse(event)
-        except Exception as exc:  # pragma: no cover - defensive
+        except Exception:  # pragma: no cover - defensive
             logger.exception("Chat failed")
-            yield sse({"type": "error", "message": f"Chat error: {exc}"})
+            yield sse(
+                {"type": "error", "message": "Something went wrong. Try again in a moment."}
+            )
 
     return StreamingResponse(event_gen(), media_type="text/event-stream")

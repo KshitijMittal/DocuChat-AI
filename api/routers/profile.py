@@ -38,15 +38,23 @@ async def verify_key(
     req: VerifyKeyRequest, user: dict = Depends(require_auth)
 ):
     """Validate a Gemini API key by issuing a minimal authenticated call."""
-    try:
+    def _check() -> None:
         from google import genai
 
         client = genai.Client(api_key=req.api_key)
         # Forces an authenticated round-trip; raises on an invalid key.
         list(client.models.list())
+
+    try:
+        await asyncio.to_thread(_check)
         return {"ok": True}
     except Exception as exc:  # pragma: no cover - network/validation
+        from logging import getLogger
+
+        getLogger("docuchat.profile").info(
+            "API key verification failed [%s]: %s", type(exc).__name__, exc
+        )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid API key: {exc}",
+            detail="Gemini rejected this API key.",
         ) from exc

@@ -44,7 +44,9 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.CORS_ORIGINS or ["*"],
+    # Never pair allow_credentials with a wildcard origin: an unset list
+    # means same-origin only, not "trust every site".
+    allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -73,6 +75,16 @@ def public_config() -> dict:
 # ──────────────────────────────────────────────
 # Serve the compiled SPA (production / HF Spaces)
 # ──────────────────────────────────────────────
+@app.middleware("http")
+async def revalidate_spa_shell(request, call_next):
+    # index.html is unhashed; without no-cache browsers keep serving the old
+    # asset links from heuristic cache after a rebuild.
+    response = await call_next(request)
+    if request.url.path in ("/", "/index.html"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 _DIST = os.path.join(os.path.dirname(__file__), "..", "frontend", "dist")
 if os.path.isdir(_DIST):
     app.mount("/", StaticFiles(directory=_DIST, html=True), name="spa")
