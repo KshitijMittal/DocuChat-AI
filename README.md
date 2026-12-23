@@ -35,7 +35,7 @@ A multi-tenant **Retrieval-Augmented Generation (RAG)** platform for chatting wi
 | ---------------- | ------------------------------------------------------------ |
 | Frontend         | React 18 + TypeScript + Vite + Tailwind CSS (hand-rolled UI) |
 | Backend          | FastAPI (Python 3.11) — REST + SSE                           |
-| LLM / Embeddings | Google Gemini (`gemini-3.6-flash`, `gemini-embedding-001`)   |
+| LLM / Embeddings | Google Gemini (`gemini-3.5-flash-lite`, `gemini-embedding-001`)   |
 | Database         | Supabase (PostgreSQL + pgvector + Storage)                   |
 | PDF / Chunking   | PyMuPDF + LangChain text splitters                           |
 | Streaming        | Server-Sent Events (SSE)                                     |
@@ -134,7 +134,7 @@ including optional `SENTRY_DSN` / `VITE_SENTRY_DSN` if you want observability.
 2. Set the same secrets as your `.env`:
    - required: `GOOGLE_API_KEY`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`,
      `SUPABASE_SERVICE_KEY`
-   - optional: `GEMINI_MODEL` (default `gemini-3.6-flash`), `CORS_ORIGINS`
+   - optional: `GEMINI_MODEL` (default `gemini-3.5-flash-lite`), `CORS_ORIGINS`
    - optional observability: `SENTRY_DSN` (API + heartbeat cron),
      `VITE_SENTRY_DSN` (served to the SPA at runtime through `/config`, no
      rebuild needed), `SENTRY_CRON_MONITOR` (cron monitor slug, default
@@ -198,7 +198,7 @@ Sentry is opt-in and sends errors only to the DSN you configure.
 ## ⚠️ Known Limits
 
 - **Single model** — the backend is Gemini-only. The composer shows the fixed
-  `gemini-3.6-flash` label; there is no model picker. BYOK accepts Gemini keys only.
+  `gemini-3.5-flash-lite` label; there is no model picker. BYOK accepts Gemini keys only.
 - **PDF only, 50 MB max, no OCR** — image-only/scanned PDFs with no extractable
   text are rejected with a clear error rather than OCR'd.
 - **Usage meters are approximate and in-process** — TPM/RPM/RPD are display-only

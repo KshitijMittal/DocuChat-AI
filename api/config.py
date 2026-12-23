@@ -19,7 +19,7 @@ class Settings:
 
     # LLM
     GOOGLE_API_KEY: str = os.environ.get("GOOGLE_API_KEY", "")
-    GEMINI_MODEL: str = os.environ.get("GEMINI_MODEL", "gemini-3.6-flash")
+    GEMINI_MODEL: str = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
     # CORS — comma-separated list of allowed origins (e.g. local Vite dev server)
     CORS_ORIGINS: list[str] = _csv_list(
