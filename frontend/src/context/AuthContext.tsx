@@ -8,6 +8,7 @@ import {
   type ReactNode
 } from "react";
 import { login as apiLogin, signup as apiSignup } from "../lib/api";
+import { finishGoogleSignIn, startGoogleSignIn } from "../lib/oauth";
 import {
   tokenStore,
   ensureFreshToken,
@@ -28,6 +29,10 @@ interface AuthState {
   login: (email: string, password: string) => Promise<void>;
   /** Resolves false when the account needs email confirmation. */
   signup: (email: string, password: string) => Promise<boolean>;
+  /** Redirects to Google; resolves only if the redirect could not start. */
+  loginWithGoogle: () => Promise<void>;
+  /** Failure message from a Google redirect callback, if any. */
+  oauthError: string | null;
   logout: () => void;
 }
 
@@ -43,6 +48,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [userId, setUserId] = useState<string | null>(() => tokenStore.userId);
   const [email, setEmail] = useState<string | null>(() => tokenStore.email);
   const [sessionExpired, setSessionExpired] = useState(false);
+  const [oauthError, setOAuthError] = useState<string | null>(null);
 
   const sync = useCallback(() => {
     setAccessToken(tokenStore.access);
@@ -115,7 +121,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUserId(auth.user_id);
     setEmail(auth.email);
     setSessionExpired(false);
+    setOAuthError(null);
   }, []);
+
+  /* Complete a Google redirect callback, if the URL carries one. */
+  useEffect(() => {
+    void (async () => {
+      try {
+        const auth = await finishGoogleSignIn();
+        if (auth) apply(auth);
+      } catch (err) {
+        setOAuthError(
+          err instanceof Error ? err.message : "Google sign-in failed. Try again."
+        );
+      }
+    })();
+  }, [apply]);
 
   const login = useCallback(
     async (mail: string, password: string) => {
@@ -135,6 +156,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [apply]
   );
 
+  const loginWithGoogle = useCallback(async () => {
+    setOAuthError(null);
+    await startGoogleSignIn();
+  }, []);
+
   const logout = useCallback(() => {
     tokenStore.clear();
     localStorage.removeItem("dc_session_expired");
@@ -143,6 +169,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUserId(null);
     setEmail(null);
     setSessionExpired(false);
+    setOAuthError(null);
   }, []);
 
   const value = useMemo<AuthState>(
@@ -155,6 +182,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       sessionExpired,
       login,
       signup,
+      loginWithGoogle,
+      oauthError,
       logout
     }),
     [
@@ -165,6 +194,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       sessionExpired,
       login,
       signup,
+      loginWithGoogle,
+      oauthError,
       logout
     ]
   );
