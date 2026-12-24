@@ -15,8 +15,9 @@ from db import crud
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
-def _invalid_refresh_error(exc: Exception) -> bool:
-    """True only when Supabase explicitly rejected the refresh token."""
+def _auth_rejected(exc: Exception) -> bool:
+    """True only when Supabase explicitly rejected the request (as opposed to
+    a transient outage that should surface as 503)."""
     if isinstance(
         exc,
         (
@@ -74,6 +75,11 @@ def login(req: LoginRequest) -> AuthResponse:
             )
         except Exception as exc:  # pragma: no cover - network/validation
             last_error = str(exc)
+            if not _auth_rejected(exc):
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Authentication service is temporarily unavailable. Try again.",
+                ) from exc
             return None
         return res.session if hasattr(res, "session") else None
 
@@ -85,6 +91,11 @@ def login(req: LoginRequest) -> AuthResponse:
         except Exception as exc:
             last_error = str(exc)
             logger_auth(exc)
+            if not _auth_rejected(exc):
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Authentication service is temporarily unavailable. Try again.",
+                ) from exc
         session = try_sign_in()
 
     if not session:
@@ -128,6 +139,11 @@ def signup(req: LoginRequest) -> AuthResponse:
         res = client.auth.sign_up({"email": req.email, "password": req.password})
     except Exception as exc:
         logger_auth(exc)
+        if not _auth_rejected(exc):
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Authentication service is temporarily unavailable. Try again.",
+            ) from exc
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Could not create an account with those details.",
@@ -165,7 +181,7 @@ def refresh(req: RefreshRequest) -> AuthResponse:
     try:
         res = client.auth.refresh_session(req.refresh_token)
     except Exception as exc:  # pragma: no cover - network/validation
-        if _invalid_refresh_error(exc):
+        if _auth_rejected(exc):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Session expired. Please sign in again.",

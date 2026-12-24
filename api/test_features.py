@@ -8,7 +8,6 @@ import unittest
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from fastapi import HTTPException
 from google.genai import errors as genai_errors
 from httpx import ConnectError
 from supabase_auth import errors as auth_errors
@@ -18,6 +17,16 @@ from api.routers import auth
 from api.services import rag
 from db import crud
 from rag import generator
+
+
+def _recording_save(saved: list[tuple]):
+    """Mock save_message that records calls and returns a new message id."""
+
+    def save(*args: Any, **kwargs: Any) -> dict:
+        saved.append((args, kwargs))
+        return {"id": "x"}
+
+    return save
 
 
 def _fake_client(data: list[dict]) -> MagicMock:
@@ -222,7 +231,7 @@ class TestChatReliability(unittest.IsolatedAsyncioTestCase):
             patch.object(rag.crud, "delete_messages_from", return_value=True) as delete,
             patch.object(
                 rag.crud, "save_message",
-                side_effect=lambda *a, **k: saved.append((a, k)) or {"id": "x"},
+                side_effect=_recording_save(saved),
             ),
             patch.object(rag.crud, "get_history", return_value=[]),
             patch.object(rag, "resolve_api_key", return_value="k"),
@@ -266,7 +275,7 @@ class TestChatReliability(unittest.IsolatedAsyncioTestCase):
             ),
             patch.object(
                 rag.crud, "save_message",
-                side_effect=lambda *a, **k: saved.append((a, k)) or {"id": "x"},
+                side_effect=_recording_save(saved),
             ),
             patch.object(rag.crud, "get_history", return_value=[]),
             patch.object(rag, "resolve_api_key", return_value="k"),
@@ -329,7 +338,7 @@ class TestChatReliability(unittest.IsolatedAsyncioTestCase):
             ),
             patch.object(
                 rag.crud, "save_message",
-                side_effect=lambda *a, **k: saved.append((a, k)) or {"id": "x"},
+                side_effect=_recording_save(saved),
             ),
             patch.object(rag.crud, "get_history", return_value=[]),
             patch.object(rag, "resolve_api_key", return_value="k"),
@@ -366,7 +375,7 @@ class TestChatReliability(unittest.IsolatedAsyncioTestCase):
             ),
             patch.object(
                 rag.crud, "save_message",
-                side_effect=lambda *a, **k: saved.append((a, k)) or {"id": "x"},
+                side_effect=_recording_save(saved),
             ),
             patch.object(rag, "resolve_api_key", side_effect=ValueError("Missing key")),
             patch.object(rag, "GeminiEmbedder") as embedder_cls,
@@ -413,16 +422,16 @@ class TestAuthClassification(unittest.TestCase):
 
     def test_refresh_invalid_vs_transient(self) -> None:
         self.assertTrue(
-            auth._invalid_refresh_error(
+            auth._auth_rejected(
                 auth_errors.AuthApiError("Invalid Refresh Token", 400, None)
             )
         )
         self.assertFalse(
-            auth._invalid_refresh_error(
+            auth._auth_rejected(
                 auth_errors.AuthApiError("Service Unavailable", 503, None)
             )
         )
-        self.assertFalse(auth._invalid_refresh_error(ConnectError("dns")))
+        self.assertFalse(auth._auth_rejected(ConnectError("dns")))
 
 
 class TestGeneratorRetryPolicy(unittest.IsolatedAsyncioTestCase):
