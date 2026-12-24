@@ -14,7 +14,7 @@ logic already implemented in `rag/` and `db/`.
 - **Database**: Supabase (PostgreSQL + pgvector) with Row-Level Security.
 - **Processing**: PyMuPDF (text extraction) + LangChain text splitters (parent-child chunking).
 - **Streaming**: Server-Sent Events (SSE) over HTTP for token streaming and live ingestion progress.
-- **Deployment**: Single Docker container on Hugging Face Spaces (free tier), serving the built SPA *and* the API on one port.
+- **Deployment**: Single Docker container on Render (Free web service), serving the built SPA *and* the API on one port.
 
 ### 1.2 Request Flow
 ```
@@ -25,7 +25,7 @@ React SPA ──HTTPS──> FastAPI (/api/*)
                      ├── /api/chat  (SSE: retrieve → stream → cite)
                      ├── /conversations/*    (CRUD + rename/pin)
                      ├── /profile (BYOK), /usage (TPM/RPM/RPD)
-                     └── /health             (heartbeat target)
+                     └── /health             (monitor target)
 ```
 
 ## 2. RAG Pipeline & Data Strategy
@@ -47,12 +47,14 @@ To ensure maximum accuracy, the system executes two parallel queries:
 
 ### 3.1 Docker Strategy
 - **Single container**: FastAPI serves the compiled React `dist/` as static files on the same port as the API. Multi-stage build (Node builds the frontend; Python runs the backend).
-- **Result**: Optimized cold-start times on Hugging Face Spaces.
+- **Single port**: FastAPI reads `PORT` (defaults to 7860 locally/compose; Render injects its own).
+- **Result**: Optimized build and cold-start times on Render.
 
 ### 3.2 Hosting & Sustainability
-- **Hugging Face Spaces**: Primary hosting environment (free tier).
-- **Heartbeat Mechanism**: An external cron (GitHub Action / UptimeRobot) pings `/health` every few minutes. This keeps **both** the HF web service awake *and* (by also touching Supabase) prevents Supabase free-tier DB hibernation. Cold starts are effectively eliminated.
-- **Cold-Start Mitigation**: Lazy client initialization; client-side SSE auto-reconnect.
+- **Render (Free web service)**: Primary hosting environment. Docker runtime, 512 MB RAM / 0.1 CPU, ephemeral filesystem, 750 free instance hours per workspace per month. Free web services spin down after 15 minutes without inbound traffic.
+- **Keep-alive (UptimeRobot Free)**: An external HTTP(s) monitor pings `/health` every 5 minutes. Inbound traffic inside the idle window prevents Render spin-down; one always-awake service uses ~744 of the 750 monthly hours.
+- **Supabase heartbeat (GitHub Actions)**: `.github/workflows/heartbeat.yml` runs `heartbeat/pulse.py` every 6 hours to touch Supabase so its free-tier DB does not pause, and optionally ping `/health` and send a Sentry cron check-in. It is not frequent enough to keep Render awake.
+- **Cold-Start Mitigation**: 5-minute external ping avoids idle spin-down; lazy client initialization; client-side SSE auto-reconnect. Render may still restart a free instance at any time.
 
 ## 4. Security & Privacy
 
@@ -78,5 +80,5 @@ To ensure maximum accuracy, the system executes two parallel queries:
 
 ## 6. Monitoring & Observability
 - Structured logging via Python `logging` module.
-- Health-check endpoint `/health` for the heartbeat pinger.
+- Health-check endpoint `/health` for the UptimeRobot monitor and heartbeat pinger.
 - Errors surfaced as SSE `event: error` frames to the client, which renders an error card. No Chainlit dependency.

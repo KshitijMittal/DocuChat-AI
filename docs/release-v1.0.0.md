@@ -1,8 +1,8 @@
 # DocuChat-AI v1.0.0 — Release Notes & Gate Checklist
 
 Date prepared: 2026-12-22
-Status: **prepared locally; not yet tagged or published.** Push, HF Space
-creation, and account-based gates are pending.
+Status: **prepared locally; not yet tagged or published.** Push, Render
+service creation, UptimeRobot monitor, and account-based gates are pending.
 
 ## Highlights
 
@@ -46,7 +46,7 @@ and 1280 px in chat, drawer, and settings.
 
 Not verified locally: Docker image build/run (daemon not running), live
 Supabase auth/RLS (configured project host returns NXDOMAIN), live Gemini
-calls, real Sentry/Codecov events, live Space smoke test, live screenshots.
+calls, real Sentry/Codecov events, live Render smoke test, live screenshots.
 
 ## External gates (in order)
 
@@ -68,28 +68,37 @@ calls, real Sentry/Codecov events, live Space smoke test, live screenshots.
      badge populate.
    - Sentry: create a project for the SPA and one for the API; set
      `VITE_SENTRY_DSN`, `SENTRY_DSN`, and optionally `SENTRY_CRON_MONITOR`.
-4. **Create the Hugging Face Space** (Docker SDK, free CPU). Add Space secrets:
-   `GOOGLE_API_KEY`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`,
-   `SUPABASE_SERVICE_KEY`, optionally `GEMINI_MODEL`, `CORS_ORIGINS`,
-   `SENTRY_DSN`, `VITE_SENTRY_DSN`, `SENTRY_CRON_MONITOR`. Add the Space remote
-   and push the repo. Verify `GET https://<space>/health` returns
-   `{"status":"ok"}` and `/` serves the SPA.
-5. **Repository secrets for heartbeat:** `SPACE_URL`, `SUPABASE_URL`,
-   `SUPABASE_SERVICE_KEY`, optionally `SENTRY_DSN` + var
+4. **Create the Render web service** (Runtime: Docker, Plan: Free, Branch:
+   `main`, Health Check Path: `/health`; do not set `PORT` — Render injects it).
+   Add environment variables: `GOOGLE_API_KEY`, `SUPABASE_URL`,
+   `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_KEY`, optionally `GEMINI_MODEL`,
+   `CORS_ORIGINS`, `SENTRY_DSN`, `VITE_SENTRY_DSN`.
+   Deploy from GitHub `main`. Verify `GET https://<service>.onrender.com/health`
+   returns `{"status":"ok"}` and `/` serves the SPA. In Supabase →
+   Authentication → URL Configuration, set the Site URL to the Render URL and
+   add it to Redirect URLs; add the Render URL to the Google OAuth client's
+   Authorized JavaScript origins.
+5. **UptimeRobot Free keep-alive monitor:** create an HTTP(s) monitor for
+   `https://<service>.onrender.com/health` at a 5-minute interval. Confirm it
+   reports Up and that the Render service stays awake after 15+ minutes idle.
+   Keep only this one free web service in the Render workspace (750 instance
+   hours/month).
+6. **Repository secrets for heartbeat:** `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`,
+   optionally `APP_URL` (Render URL for `/health`), `SENTRY_DSN`, and variable
    `SENTRY_CRON_MONITOR`. Manually run `heartbeat.yml` once and confirm it
    succeeds.
-6. **Live smoke test:** sign up / log in, upload a PDF, ask a question, confirm
+7. **Live smoke test:** sign up / log in, upload a PDF, ask a question, confirm
    streaming cited answer and source panel, reload restores the conversation,
    settings shows the document library, sign out/in works. Verify real Sentry
    events/cron check-in if DSNs are set.
-7. **RLS proof against the live Supabase project:** confirm the configured
+8. **RLS proof against the live Supabase project:** confirm the configured
    `SUPABASE_URL` resolves and run the two-user cross-access check (user A must
    see 0 of user B's documents/conversations/messages/storage objects via both
    the user-scoped Supabase client and the API; user B must still see their own).
    Clean up the test users afterwards.
-8. **Live screenshots:** capture the matrix in `docs/screenshots/SOURCES.md`
+9. **Live screenshots:** capture the matrix in `docs/screenshots/SOURCES.md`
    from the deployed app and record provenance. Add the live URL to README.
-9. **Tag and publish v1.0.0** once CI, Docker, live smoke, and RLS are green.
+10. **Tag and publish v1.0.0** once CI, Docker, live smoke, and RLS are green.
    Install GitHub CLI if needed (e.g. `winget install --id GitHub.cli` or
    `gh` from cli.github.com), authenticate, then:
    ```bash

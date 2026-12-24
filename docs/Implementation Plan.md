@@ -25,7 +25,7 @@ FastAPI** architecture (replacing the prior Chainlit build).
                   |
                   v
 +-----------------------------------+
-| Phase 4: Production HF Deployment | -> single Docker (SPA+API), heartbeat
+| Phase 4: Production Render Deployment | -> single Docker (SPA+API), UptimeRobot keep-alive
 +-----------------------------------+
 ```
 
@@ -60,16 +60,17 @@ FastAPI** architecture (replacing the prior Chainlit build).
     *   Two panels: **Preferences** (BYOK, Reasoning, Persona) and **Settings** (profile, sign out, document library with delete). No clear-chat danger zone.
 *   **Checkpoint**: Browser E2E — login → upload → streamed cited chat → switch conversations cleanly.
 
-### Phase 4: Production HF Deployment (The Release)
+### Phase 4: Production Render Deployment (The Release)
 *   **Tasks**:
-    *   Multi-stage `Dockerfile`: Node builds the SPA; Python serves SPA + API on one port.
+    *   Multi-stage `Dockerfile`: Node builds the SPA; Python serves SPA + API on one port (`PORT`, default 7860).
     *   `docker-compose.yml` for local parity.
     *   `.dockerignore` to minimize build context.
     *   `sql/schema.sql` as the consolidated, idempotent DB setup script.
-    *   Heartbeat cron-job pinging `/health` and Supabase (keeps HF service + DB awake) — `.github/workflows/heartbeat.yml`.
+    *   UptimeRobot Free external HTTP(s) monitor pinging `/health` every 5 minutes (keeps the Render Free service awake) — configured in UptimeRobot, no repo code.
+    *   Heartbeat cron-job pinging `/health` and touching Supabase (keeps the free DB awake) — `.github/workflows/heartbeat.yml`.
     *   README with architecture diagrams and a live demo link.
     *   Pre-deploy gate: `flake8` + `mypy` + `pytest` (backend), `tsc` + `vitest` (frontend).
-*   **Checkpoint**: `docker compose up` locally mirrors the HF Space; CI passes; live URL responds.
+*   **Checkpoint**: `docker compose up` locally mirrors the Render Docker service; CI passes; live URL responds.
 
 ---
 
@@ -77,7 +78,7 @@ FastAPI** architecture (replacing the prior Chainlit build).
 - **Backend Unit**: `rag/test_pipeline.py` covers chunking, embedding, retrieval (mocked API clients).
 - **Backend API**: FastAPI `TestClient` tests for auth, upload, documents, chat SSE, conversations, profile, usage, plus observability gating (`api/test_observability.py`, `heartbeat/test_pulse.py`).
 - **Frontend**: `vitest` + React Testing Library + `user-event` for components and dialogs (`Composer`, `Landing`, `Message`, `Sidebar`, `SettingsPanel`, `SourcePanel`, `ModelMenu`, `ChatView`, `Home`, `dialogs`, `sentry`). API calls are mocked with `vi.mock`; no MSW.
-- **Pre-Deploy Gate**: lint + types + tests on both stacks; manual HF smoke test.
+- **Pre-Deploy Gate**: lint + types + tests on both stacks; manual Render smoke test.
 
 ---
 
@@ -91,11 +92,12 @@ FastAPI** architecture (replacing the prior Chainlit build).
 
 ## 4. Production Handover Checklist
 - [ ] Multi-stage `Dockerfile` builds under 1GB and serves SPA + API on one port.
-  *Evidence: multi-stage `Dockerfile` exists (Node build → Python serve on 7860)
-  and was not changed in the release pass; image build/size not yet measured
-  because the Docker daemon was unavailable. Awaits the Docker Desktop gate.*
-- [ ] `docker-compose.yml` runs locally with the same env vars as HF Secrets.
-  *Evidence: `docker-compose.yml` mirrors the Space env vars and now forwards
+  *Evidence: multi-stage `Dockerfile` exists (Node build → Python serve on
+  `PORT`, default 7860) and now binds to Render's injected `PORT`; image
+  build/size not yet measured because the Docker daemon was unavailable.
+  Awaits the Docker Desktop gate.*
+- [ ] `docker-compose.yml` runs locally with the same env vars as Render.
+  *Evidence: `docker-compose.yml` mirrors the Render env vars and now forwards
   optional `SENTRY_DSN`, `VITE_SENTRY_DSN`, `SENTRY_CRON_MONITOR`; not yet run
   because the Docker daemon was unavailable.*
 - [x] `sql/schema.sql` applied to production Supabase project.
@@ -108,24 +110,25 @@ FastAPI** architecture (replacing the prior Chainlit build).
   messages, storage, and API access as user A against user B's rows) but could
   not run because the configured Supabase host did not resolve. Awaits live
   project access.*
-- [ ] Heartbeat cron active and logging pings to `/health` (workflow added; needs the secrets below).
-  *Evidence: `.github/workflows/heartbeat.yml` runs every 6 hours and now wires
-  optional Sentry cron env vars; `heartbeat/test_pulse.py` passes (including
-  no-DSN zero-network path). Not active yet because push/secrets are pending.*
+- [ ] UptimeRobot monitor pings `/health` every 5 minutes and GitHub heartbeat cron keeps Supabase awake.
+  *Evidence: UptimeRobot setup documented in README; `.github/workflows/heartbeat.yml`
+  runs every 6 hours and now wires optional Sentry cron env vars;
+  `heartbeat/test_pulse.py` passes (including no-DSN zero-network path). Not
+  active yet because Render deploy, monitor setup, and repo secrets are pending.*
 - [ ] `README.md` includes live demo link and architecture diagram.
   *Evidence: README now has the Mermaid architecture diagram, badges, deploy
   steps, screenshots provenance, and known limits. Live demo link intentionally
-  not fabricated; pending the HF Space URL.*
+  not fabricated; pending the Render service URL.*
 - [x] `flake8` + `mypy` + `pytest` pass (backend); `tsc` + `vitest` pass (frontend).
   *Evidence (2026-12-22): flake8 `api/ rag/ db/` 0 issues; mypy success (30
   files); pytest **56 passed**; `npm run typecheck` clean; vitest **43 passed**
   (11 files); `npm run build` succeeded. CI runs the same via `.github/workflows/ci.yml`.*
-- [ ] Secrets set in HF Space: `GOOGLE_API_KEY`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_KEY`, `GEMINI_MODEL`.
+- [ ] Secrets set in Render: `GOOGLE_API_KEY`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_KEY`, `GEMINI_MODEL`.
   *Evidence: `.env.sample` and README document them plus optional Sentry
-  secrets; no HF Space exists yet, so they cannot be set. Awaits the HF account
-  gate.*
+  variables; no Render service exists yet, so they cannot be set. Awaits the
+  Render account/service gate.*
 
 Everything still unticked requires the production Supabase project, a Docker
-daemon, and the HF Space; it cannot be completed from a local checkout. See
+daemon, and the Render service; it cannot be completed from a local checkout. See
 `docs/release-v1.0.0.md` for the ordered gate runbook and
 `docs/review-verdict.md` for the finish review.

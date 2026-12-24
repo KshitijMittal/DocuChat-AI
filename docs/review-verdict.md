@@ -14,7 +14,7 @@ The interface now meets the direction contract in `DESIGN.md`: it reads as a
 measured instrument, every interactive control has a 40 px hit target, the
 mobile drawer behaves as a real modal dialog, and the citation is glued to its
 preceding word with a word joiner. Nothing here is blocked on further UI work.
-The remaining items are deployment and account gates (live Space, real
+The remaining items are deployment and account gates (live Render service, real
 Supabase RLS check, Docker build, Sentry/Codecov dashboards, live captures),
 not unresolved design or correctness defects found in this review.
 
@@ -46,7 +46,7 @@ not unresolved design or correctness defects found in this review.
 
 ## Residual risks / not verified live
 
-- No live deployment exists yet, so no real Supabase/Gemini/Space smoke test and
+- No live deployment exists yet, so no real Supabase/Gemini/Render smoke test and
   no live screenshots were taken. The configured `SUPABASE_URL` currently fails
   DNS resolution, blocking cross-user RLS verification and live auth testing.
 - Docker image build was not run (Docker daemon unavailable at review time);
@@ -61,7 +61,7 @@ not unresolved design or correctness defects found in this review.
 ## Recommendation
 
 Proceed to the v1.0.0 gates in [`docs/release-v1.0.0.md`](release-v1.0.0.md):
-push to GitHub, verify CI, build/run Docker, deploy the HF Space, run the live
+push to GitHub, verify CI, build/run Docker, deploy to Render, run the live
 RLS proof, capture the screenshots listed in
 [`docs/screenshots/SOURCES.md`](screenshots/SOURCES.md), and only then tag and
 publish the GitHub release.

@@ -50,8 +50,9 @@ corpus is private by construction, not by promise.
   tokens arrive.
 - Usage is metered live: TPM / RPM / RPD against Gemini free-tier limits.
 - Users may run on the owner's key (rate-limited) or supply their own (BYOK).
-- Deployed as one Docker container on Hugging Face Spaces, which sleeps when
-  idle; a heartbeat cron keeps it warm.
+- Deployed as one Docker container on Render (Free web service), kept awake by
+  an UptimeRobot monitor pinging `/health` every 5 minutes; a GitHub Actions
+  heartbeat keeps the free Supabase DB from pausing.
 
 ## Capabilities and Constraints
 

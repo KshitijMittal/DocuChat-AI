@@ -139,7 +139,7 @@ The composer displays live credit meters so users understand their rate limits:
 Implementation:
 - The backend already knows token counts (prompt + generated) per request.
 - A rolling-window counter keyed by `user_id` keeps timestamped samples.
-- **Single HF container (current deployment)**: an in-process dict is sufficient and zero-dependency.
+- **Single Render container (current deployment)**: an in-process dict is sufficient and zero-dependency.
 - **Multi-instance**: persist samples to a `usage_log` table (or Redis) so meters aggregate across replicas.
 - Exposed via `GET /api/usage` for the React composer to render progress bars.
 

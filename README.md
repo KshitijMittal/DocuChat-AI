@@ -11,7 +11,7 @@ A multi-tenant **Retrieval-Augmented Generation (RAG)** platform for chatting wi
 > Design tokens and rationale are in [`DESIGN.md`](DESIGN.md).
 > The v1.0.0 release checklist is in [`docs/release-v1.0.0.md`](docs/release-v1.0.0.md).
 
-**Live demo:** not deployed yet — see [Deploy to Hugging Face Spaces](#-deploy-to-hugging-face-spaces). The Space URL is added here once the Space exists.
+**Live demo:** not deployed yet — see [Deploy to Render](#-deploy-to-render). The service URL is added here once deployed.
 
 ---
 
@@ -24,7 +24,7 @@ A multi-tenant **Retrieval-Augmented Generation (RAG)** platform for chatting wi
 - **Conversation Persistence** — sidebar lists past chats; reopening restores the full transcript.
 - **BYOK + Personas** — supply your own Gemini key; choose Formal/Friendly/Minimalist persona and Strict/Balanced/Creative reasoning.
 - **Live Usage Meters** — TPM / RPM / RPD progress bars in the composer.
-- **Zero-Cost Hosting** — Hugging Face Spaces + Supabase free tier, kept awake by a heartbeat pinger.
+- **Zero-Cost Hosting** — Render Free (Docker) + Supabase free tier, kept awake by an UptimeRobot 5-minute ping.
 - **Opt-in Observability** — Sentry stays completely off unless a DSN is configured; coverage is uploaded to Codecov in CI.
 
 ---
@@ -40,7 +40,7 @@ A multi-tenant **Retrieval-Augmented Generation (RAG)** platform for chatting wi
 | PDF / Chunking   | PyMuPDF + LangChain text splitters                           |
 | Streaming        | Server-Sent Events (SSE)                                     |
 | Observability    | Optional Sentry (API, SPA, heartbeat cron) + Codecov         |
-| Deployment       | Single Docker container → Hugging Face Spaces                |
+| Deployment       | Single Docker container → Render (Free web service)          |
 
 ---
 
@@ -56,7 +56,8 @@ flowchart LR
     API -->|"embed + generate"| Gemini["Google Gemini API"]
     API -. "optional errors" .-> Sentry["Sentry"]
     Browser -. "optional errors" .-> Sentry
-    HB["GitHub Actions<br/>heartbeat cron"] -->|"/health"| API
+    UR["UptimeRobot Free<br/>5-minute monitor"] -->|"GET /health"| API
+    HB["GitHub Actions<br/>heartbeat cron (6 h)"] -->|"/health"| API
     HB -->|"keep-alive"| DB
     HB -. "optional cron monitor" .-> Sentry
 ```
@@ -74,7 +75,7 @@ and the heartbeat keep-alive.
 Fresh captures from the deployed app are tracked in
 [`docs/screenshots/SOURCES.md`](docs/screenshots/SOURCES.md) with provenance
 (URL, commit, viewport, theme). No screenshots are committed yet because the
-Space is not deployed; local design-review snapshots under `.impeccable/` are
+service is not deployed; local design-review snapshots under `.impeccable/` are
 gitignored and are not shipping assets.
 
 ---
@@ -115,42 +116,77 @@ Open the served URL, sign up / log in, upload a PDF, and chat.
 
 ---
 
-## 🐳 Docker (local parity with HF)
+## 🐳 Docker (local parity with Render)
 
 ```bash
 docker compose up --build
 # → http://localhost:8000  (SPA + API on one port)
 ```
-`docker-compose.yml` mirrors the HF Space: one container running the FastAPI
-backend, which serves the compiled SPA and the API on port 7860 (the HF default,
-mapped to 8000 locally). Pass the same environment variables as `.env`,
-including optional `SENTRY_DSN` / `VITE_SENTRY_DSN` if you want observability.
+`docker-compose.yml` mirrors the Render deployment: one container running the
+FastAPI backend, which serves the compiled SPA and the API on port 7860
+(mapped to 8000 locally; Render injects `PORT`). Pass the same environment
+variables as `.env`, including optional `SENTRY_DSN` / `VITE_SENTRY_DSN` if you
+want observability.
 
 ---
 
-## ☁️ Deploy to Hugging Face Spaces
+## ☁️ Deploy to Render
 
-1. Create a **Docker** Space (public, free CPU tier).
-2. Set the same secrets as your `.env`:
+1. Create a **Render** account (GitHub sign-in works) and choose **New → Web Service**.
+2. Connect the `DocuChat-AI` repository and configure:
+   - **Runtime**: Docker
+   - **Plan**: Free
+   - **Branch**: `main`
+   - **Health Check Path**: `/health`
+   - Do **not** set `PORT`; Render injects it and the `Dockerfile` binds to it.
+3. Add environment variables (same names as `.env`):
    - required: `GOOGLE_API_KEY`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`,
      `SUPABASE_SERVICE_KEY`
    - optional: `GEMINI_MODEL` (default `gemini-3.5-flash-lite`), `CORS_ORIGINS`
-   - optional observability: `SENTRY_DSN` (API + heartbeat cron),
-     `VITE_SENTRY_DSN` (served to the SPA at runtime through `/config`, no
-     rebuild needed), `SENTRY_CRON_MONITOR` (cron monitor slug, default
-     `docuchat-heartbeat`)
-3. Push the repo (or add the Space remote and push `main`). The multi-stage
-   `Dockerfile` builds the SPA with Node, installs Python dependencies, and
-   launches `uvicorn api.main:app` on port 7860.
-4. In the Space, `GET https://<owner>-<space>.hf.space/health` should return
-   `{"status":"ok"}` and `/` should serve the SPA.
+   - optional observability: `SENTRY_DSN` (API), `VITE_SENTRY_DSN` (served
+     to the SPA at runtime through `/config`, no rebuild needed)
+4. Deploy and wait for the first build. `GET https://<service>.onrender.com/health`
+   should return `{"status":"ok"}` and `/` should serve the SPA.
+5. Update **Supabase → Authentication → URL Configuration**:
+   - Site URL: `https://<service>.onrender.com`
+   - Redirect URLs: add `https://<service>.onrender.com/**` (keep the localhost
+     entries for local development)
+   - In Google Cloud Console → OAuth client, add
+     `https://<service>.onrender.com` to **Authorized JavaScript origins**
+     (the Supabase callback URL stays the same).
+6. Commit and push to `main`; Render redeploys automatically.
 
-The free tier sleeps when idle. `.github/workflows/heartbeat.yml` runs
-`heartbeat/pulse.py` every 6 hours to ping `/health` (keeps the Space awake)
-and touch Supabase (keeps the free DB from hibernating). Add the repository
-secrets `SPACE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, and optionally
-`SENTRY_DSN` / variable `SENTRY_CRON_MONITOR` for the heartbeat action to run.
-The app is 100% free.
+### Keep Render awake: UptimeRobot Free
+
+Render Free spins down a web service after 15 minutes without inbound traffic,
+and the next visit waits ~1 minute for a cold start. An external monitor pings
+`/health` every 5 minutes so that never happens.
+
+1. Create a free account at [uptimerobot.com](https://uptimerobot.com)
+   (no card required).
+2. **+ Add New Monitor** → Monitor Type **HTTP(s)**.
+3. Friendly name: `DocuChat-AI`; URL: `https://<service>.onrender.com/health`.
+4. Monitoring Interval: **5 minutes**; leave other settings at their defaults.
+5. Save, then confirm the monitor reports **Up** within a few minutes.
+6. Keep only this one free web service in the Render workspace: 750 free
+   instance hours/month is just enough for one service awake 24/7 (~744 hours
+   in a 31-day month). Hitting the cap suspends free services until the next
+   month.
+
+Render may still restart a free instance at any time and labels free instances
+non-production. Data lives in Supabase, so a restart only resets in-memory
+usage meters.
+
+### Heartbeat for Supabase (GitHub Actions)
+
+Free Supabase projects pause after ~7 days without activity.
+`.github/workflows/heartbeat.yml` runs `heartbeat/pulse.py` every 6 hours to
+touch Supabase and optionally ping `APP_URL/health` (too infrequent to keep
+Render awake; UptimeRobot does that). Add repository secrets `SUPABASE_URL`,
+`SUPABASE_SERVICE_KEY`, and optionally `APP_URL`, `SENTRY_DSN` plus variable
+`SENTRY_CRON_MONITOR`. GitHub disables scheduled workflows in a public repo
+after 60 days without repository activity; run the workflow manually
+(`workflow_dispatch`) to re-enable it.
 
 ### Optional: Sentry and Codecov
 - **Sentry** — leave both DSNs unset and no Sentry code path initialises or
@@ -174,7 +210,7 @@ rag/                   chunker · embedder · retriever (RRF) · generator · te
 db/                    Supabase clients (admin + per-request user-scoped) and CRUD
 frontend/              React + Vite + TypeScript SPA (src/, index.html, configs)
 sql/                   schema.sql (idempotent DDL + RPCs + RLS) and fix_rpc.sql
-heartbeat/             pulse.py keep-alive pinger (+ optional Sentry cron monitor)
+heartbeat/             pulse.py Supabase keep-alive pinger (+ optional app ping and Sentry cron monitor)
 docs/                  Product/technical specs, release notes, review verdict, screenshots
     Implementation Plan.md  Roadmap + production handover checklist
     review-verdict.md      Design and quality finish review
@@ -210,10 +246,16 @@ Sentry is opt-in and sends errors only to the DSN you configure.
   `localStorage`, so it does not sync across devices.
 - **Screen-reader streaming** — the live region announces retrieval, streaming
   status, and the final answer once; individual streamed tokens are not announced.
-- **Free-tier cold starts** — the HF Space sleeps when idle unless the heartbeat
-  cron is active and its secrets are configured.
+- **Free-tier cold starts** — Render Free sleeps after 15 minutes idle; the
+  UptimeRobot 5-minute monitor prevents this while it stays enabled. Render may
+  still restart a free instance at any time.
+- **Render Free limits** — 750 instance hours per workspace per month (~744
+  hours for one service awake 24/7), 512 MB RAM / 0.1 CPU, ephemeral disk, no
+  free automatic Supabase backups. Free instances are not intended for
+  production.
 - **Observability is opt-in** — without DSNs there is no Sentry error reporting
-  or cron-monitor visibility. The heartbeat needs repository secrets to run.
+  or cron-monitor visibility. The Supabase heartbeat needs repository secrets
+  to run.
 - **Mobile is for re-reading** — the primary workflow (upload, configure, long
   sessions) targets a laptop; mobile supports the drawer, source sheet, and chat.
 
