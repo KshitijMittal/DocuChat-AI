@@ -1,13 +1,13 @@
 # Product Requirements Document (PRD) - DocuChat-AI
 
 ## 1. Vision & Purpose
-DocuChat-AI is a professional-grade, retrieval-augmented generation (RAG) platform designed to bridge the gap between complex documents and human understanding. It provides a modular, multi-user environment for users to extract insights from PDFs with absolute precision using a "Bring Your Own Key" (BYOK) model to ensure 100% free operation for the provider. The product is delivered as a **custom web application** — a React + TypeScript single-page frontend backed by a FastAPI (Python) service layer that wraps the RAG engine — deployed as a single Docker container on Render (Free web service), entirely on free tiers.
+DocuChat-AI is a retrieval-augmented generation (RAG) application for asking questions about PDFs. It uses a Bring Your Own Key (BYOK) model so users can supply their own Gemini API key while the owner's key covers the free demo. The product is a React + TypeScript single-page frontend and a FastAPI (Python) backend that wraps the RAG engine, deployed as a single Docker container on Render's free web service tier.
 
 ## 2. Core Value Propositions
-- **Zero-Cost Operation**: Built entirely on free-tier infrastructure (Render, Supabase, Google Gemini).
-- **Accuracy & Trust**: Eliminates hallucinations through strict context grounding, hybrid search, and in-text citations.
-- **Flexibility**: Modular AI provider support allowing users to use their own API keys for Gemini, OpenAI, or Groq.
-- **Privacy**: Individual user accounts ensure document isolation and private chat history.
+- **Zero-Cost Operation**: Runs on free-tier infrastructure (Render, Supabase, Google Gemini).
+- **Grounded Answers**: Answers are limited to retrieved context and include inline citations with source excerpts, page numbers, and relevance scores.
+- **Flexibility**: Users can bring their own Gemini API key instead of using the shared demo key.
+- **Privacy**: Per-user accounts and database Row-Level Security isolate documents and chat history.
 
 ## 3. User Personas
 - **The Researcher**: Needs deep, citation-heavy analysis of scientific papers.
@@ -16,8 +16,8 @@ DocuChat-AI is a professional-grade, retrieval-augmented generation (RAG) platfo
 
 ## 4. Functional Requirements
 ### 4.1 User Management & Privacy
-- **Authentication**: Secure login/signup via Supabase Auth (Email/Social).
-- **Multi-Tenancy**: Strict isolation of documents and chat history between users.
+- **Authentication**: Email/password and Google sign-in via Supabase Auth.
+- **Multi-Tenancy**: Database Row-Level Security isolates documents, chunks, conversations, and messages per user.
 - **Session Management**: Persistent chat sessions allowing users to resume conversations.
 
 ### 4.2 Ingestion & Processing
@@ -29,7 +29,7 @@ DocuChat-AI is a professional-grade, retrieval-augmented generation (RAG) platfo
 - **Streaming Responses**: Real-time token-by-token generation.
 - **Citation System**: Inline footnotes [1] mapped to source excerpts.
 - **Persona Modes**: Formal, Friendly, Minimalist response styles.
-- **Mode Toggle**: Strict vs. Creative reasoning levels.
+- **Mode Toggle**: Strict, Balanced, or Creative reasoning levels.
 
 ## 5. Non-Functional Requirements
 - **Cost Efficiency**: $0/month via free-tier services.

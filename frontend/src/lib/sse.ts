@@ -41,7 +41,7 @@ async function errorDetail(res: Response): Promise<string> {
       const text = await res.text();
       if (text) message = text;
     } catch {
-      /* ignore */
+      // Body is already consumed or unreadable; keep the status message.
     }
   }
   return message;
@@ -129,8 +129,8 @@ export async function streamChat(
   await readSSE(res, (payload) => {
     try {
       onEvent(JSON.parse(payload) as ChatEventType);
-    } catch {
-      /* ignore malformed payloads */
+    } catch (err) {
+      console.warn("Skipping malformed chat SSE event", err);
     }
   });
 }
@@ -155,8 +155,8 @@ export async function streamUpload(
   await readSSE(res, (payload) => {
     try {
       onEvent(JSON.parse(payload) as UploadEventType);
-    } catch {
-      /* ignore malformed payloads */
+    } catch (err) {
+      console.warn("Skipping malformed upload SSE event", err);
     }
   });
 }

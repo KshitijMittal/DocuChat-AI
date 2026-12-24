@@ -1,108 +1,168 @@
 # UI/UX Brief - DocuChat-AI
 
-This brief defines the visual language, component behavior, and interaction
-guidelines for the DocuChat-AI **React SPA** (replacing the prior Chainlit UI),
-so every screen feels professional, trustworthy, and effortless.
+This brief covers the interaction model for the DocuChat-AI React SPA. Visual
+tokens and component styling are defined in [`DESIGN.md`](../DESIGN.md), which
+is the source of truth for colors, type, spacing, and motion.
 
 ## 1. Design Principles
-- **Clarity over decoration**: Every pixel earns its place; content is king.
-- **Trust cues**: Citation footnotes, progress steppers, and explicit state messages build user confidence.
-- **Calm density**: Information-dense feels alive, not cluttered.
+
+- **Clarity over decoration:** Every element earns its place; the document and
+  the answer are the focus.
+- **Auditable answers:** Inline citations, source excerpts, page numbers, and
+  relevance scores let users check claims directly.
+- **Visible state:** Uploading, retrieving, streaming, and error states are
+  always legible.
+- **Quiet density:** The interface is information-dense without feeling
+  cluttered. Accent color is reserved for active machine state and primary
+  actions.
 
 ## 2. Visual Language
 
 ### 2.1 Typography
-- **Families**: System UI stack — `Inter`, `Segoe UI`, `Helvetica Neue`, sans-serif.
-- **Hierarchy**: Bold 20–24px for headings, 15–16px for body, 12–13px for metadata.
 
-### 2.2 Color Palette
-| Token        | Hex       | Usage                              |
-|--------------|-----------|------------------------------------|
-| `--primary`  | `#2563EB` | CTAs, links, active states         |
-| `--success`  | `#16A34A` | Ready states, confirmation         |
-| `--warning`  | `#F59E0B` | Processing, throttle notices       |
-| `--danger`   | `#DC2626` | Errors, destructive actions        |
-| `--surface`  | `#FFFFFF` | Cards, chat bubbles, panels        |
-| `--canvas`   | `#F8FAFC` | App background                     |
-| `--ink`      | `#0F172A` | Primary text, headings             |
-| `--muted`    | `#64748B` | Secondary text, captions           |
+- **Archivo Variable** for headings, body, answers, buttons, and all prose.
+- **IBM Plex Mono** for measured values and labels: page counts, chunk counts,
+  scores, usage meters, timestamps, and section labels.
+- Numerals use tabular figures (`.num`).
 
-### 2.3 Shape & Elevation
-- Border radius `8px` for inputs, `12px` for cards/messages.
-- Shadows only on floating elements (modals, source panel) — `0 4px 24px rgba(15, 23, 42, 0.12)`.
+### 2.2 Color
 
-## 3. Layout & Navigation
+Two themes built from the same token set in `DESIGN.md`:
 
-### 3.1 App Shell (separate, docked sidebar)
-- **Left sidebar**:
-  - **Top**: `➕ New Conversation` button + document upload shortcut.
-  - **Middle**: conversation list; each item has inline **✏️ rename · 📌 pin · 🗑️ delete** actions; pinned items sort to the top (pins are stored in `localStorage`, not the database).
-  - **Bottom (docked)**: `⚙️ Settings` gear (opens Settings panel) + one-click **light/dark** theme toggle.
-- **Center column**: chat transcript with streaming responses.
-- **Right (collapsible) panel**: source preview for citations.
-- **Top bar**: active document chips (active PDFs); the generic "Your Conversation" header is replaced by a clear app title, e.g. **"DocuChat AI"**.
+- **Ground and surfaces:** `canvas`, `surface`, `surface-2`, `surface-3` in
+  light and dark.
+- **Lines:** 1 px hairlines from `line` and `line-strong` carry most structure.
+- **Text:** `ink`, `ink-2`, and `ink-3`, with `ink-3` reserved for metadata.
+- **Accent:** acid yellow in dark (`#c8f751`) and light (`#c9e86b`), paired
+  with `accent-text` where it is used as text. Accent marks primary actions,
+  focus underlines, streaming state, active dots, and citation markers only.
+- **Status:** `success`, `warning`, and `danger` appear only in meters,
+  verification results, and error states.
 
-### 3.2 Composer (rich bottom input)
-A single, rich input bar containing:
-- **➕** upload button (opens the PDF picker) — satisfies in-composer upload.
-- **Model name** label (e.g., `gemini-3.6-flash`).
-- **BYOK** inline field (collapsible) for the user's Gemini key.
-- Live **TPM / RPM / RPD** credit meters (progress bars) reflecting usage windows.
-- Text area + Send button (which becomes **Stop** while streaming).
+### 2.3 Shape and Elevation
 
-### 3.3 Settings Panel (opened from the sidebar gear)
-Sections:
-1. **My Profile** — display name, signed-in email, sign out.
-2. **My Documents** — every uploaded PDF with page/chunk counts and a delete
-   action (confirm before removing; the stored file is deleted too).
-(No "Clear chat history" danger zone — intentionally removed.)
+- Radii: 4 px for menu items and inline code, 6 px for controls, 10 px for
+  cards and panels, 14 px for dialogs and the landing card.
+- Depth uses hairline borders and three shadow levels: `shadow-raised` for the
+  composer and landing auth card, `shadow-float` for menus and dialogs, and
+  `shadow-sheet` for the mobile source sheet.
 
-The **Preferences** modal (opened from the composer) holds the generation
-controls: API Key (BYOK, masked), Reasoning (Strict / Balanced / Creative), and
-Persona (Formal / Friendly / Minimalist).
+## 3. Layout and Navigation
 
-## 4. Key Flows
+- **Sidebar rail (264 px):** wordmark, new-conversation action, and the
+  conversation list grouped by Pinned, Today, Yesterday, Previous 7 Days, and
+  Older. Conversation rows expose rename, pin, and delete actions. The bottom
+  area holds Settings and the account trigger. Below the `lg` breakpoint, the
+  sidebar becomes an off-canvas drawer.
+- **Header (56 px):** current conversation title, document count, and theme
+  toggle. On the home screen the header is minimal because the rail already
+  carries the wordmark.
+- **Reading column:** 720 px wide including gutters, with prose capped at 68ch.
+  The composer card aligns to the same gutters.
+- **Source panel:** 360 px aside at `xl` and above; below that it becomes a
+  draggable bottom sheet capped at 80dvh.
 
-### 4.1 First Visit (Clean Slate)
-- Centered login/landing: app logo, one-line tagline, and **Login / Sign up**.
-- Below: three feature bullets with icons (Hybrid Search, Cited Answers, Private Workspace).
+## 4. Composer
 
-### 4.2 Document Ingestion Stepper
-- Inline message with checkbox-style steps that check themselves off as processing advances:
-  `📄 Extracting text` → `✂️ Chunking` → `🧠 Generating embeddings` → `💾 Storing` → `⚙️ Initialising RAG` → `✅ Ready to go!`
-- Each stage is replaced, not accumulated, keeping the message compact.
-- Failure replaces the stepper with a **❌ Processing Failed** card listing the error class + message.
+A `surface` card with a 2 px accent underline on focus. It contains:
 
-### 4.3 Query & Streaming
-- User message aligns right; assistant message aligns left with avatar `DocuChat`.
-- The assistant message streams token-by-token via SSE; a subtle caret blinks while streaming.
-- While retrieving sources, a transient `🔍 Searching sources…` note shows; otherwise retrieval is silent (no flicker).
+- An auto-growing textarea. Enter sends, Shift+Enter inserts a newline, and `/`
+  focuses the composer when the user is not already typing in a field.
+- An attach button for uploading a PDF to the current chat.
+- A model menu showing the active model and controls for Reasoning (Strict,
+  Balanced, Creative), Persona (Formal, Friendly, Minimalist), and the Gemini
+  API key dialog.
+- Send and Stop controls. The composer is disabled while a document is
+  ingesting or a response is streaming.
+- Usage meters for TPM, RPM, and RPD beneath the card. The placeholder changes
+  based on whether the chat has a document attached.
 
-### 4.4 Citations
-- In-text markers appear as superscript footnotes `[1]`, `[2]` inserted by the model.
-- Below the answer, doc chips render: `📄 filename — p. N (score: 0.84)`.
-- Clicking a chip opens the **side panel** with the excerpt (max 500 chars) and a "Jump to source" hint.
+## 5. Settings and API Key
 
-## 5. State & Feedback
-| State       | Representation                                        |
-|-------------|-------------------------------------------------------|
-| Idle        | Empty input bar with placeholder "Ask about your PDF…"|
-| Thinking    | Input bar disabled; optional `Searching sources…` note |
-| Streaming   | Caret animation; Stop button available                 |
-| Error       | Inline error card (from SSE `error` event); chat usable |
-| Config      | `⚙️ Configuration Required` card with settings hint    |
+- **Settings dialog:** Profile (display name, email, sign out), Appearance
+  (light/dark theme), and the Gemini API key form for BYOK.
+- **API key handling:** Keys are saved to the user's profile and never returned
+  in plain text to the browser. The user can verify or clear a saved key.
 
-## 6. Accessibility
-- All interactive targets ≥ 40×40 px.
-- Contrast ≥ 4.5:1 for body text.
-- Keyboard: Enter sends, Shift+Enter newline, `/` focuses input, `Esc` closes panel/settings.
-- Reduced-motion respect: disable streaming caret blink when `prefers-reduced-motion`.
+## 6. Key Flows
 
-## 7. Microcopy Voice
-- Short, specific, human: *"Ask anything about this document."* not *"Please enter your query."*
-- Errors explain *what* and offer the *next step* (e.g., "Try rephrasing your question").
+### 6.1 Landing and Authentication
 
-## 8. Responsive Behavior
-- < 768px: sidebar collapses into a drawer; source panel becomes a bottom sheet.
-- 768–1279px: single column; sources stack under the answer inline.
-- ≥ 1280px: three-column layout with docked source panel.
+- Centered two-column landing on desktop: brand, headline ("Ask the
+  document."), supporting copy, three feature summaries (Cited answers, Hybrid
+  retrieval, Private by default), and an auth card.
+- Auth card supports Sign in and Create account modes, plus Google sign-in.
+  Errors and email-confirmation notices appear inline.
+
+### 6.2 Document Ingestion
+
+- Upload starts an ingestion message with a six-step list: Extracting text,
+  Chunking, Generating embeddings, Storing in database, Initialising RAG, and
+  Ready. The active step advances as progress arrives.
+- When ingestion finishes, the list collapses to a single "Ready to ask" line
+  and the composer unlocks.
+- Failures replace the progress list with an error card describing the
+  problem. Scanned or text-free PDFs fail without creating a document.
+
+### 6.3 Query and Streaming
+
+- The user's message aligns right in a bordered `surface-2` block. The
+  assistant answer is borderless prose aligned left.
+- A subtle "Searching sources..." state appears while retrieval runs.
+- Answers stream token by token over SSE. Tokens arriving after the first
+  render animate in; restored conversation history renders statically.
+- The Stop control cancels the active stream. Errors render inline without
+  losing the rest of the transcript.
+
+### 6.4 Citations and Sources
+
+- Citations render as numbered superscript markers `[1]`, `[2]` placed after
+  punctuation, in the accent text color.
+- A source ledger under the answer lists index, filename, page, and score.
+- Selecting a citation or source opens the source panel with the filename,
+  page number, relevance score, and the retrieved excerpt.
+
+### 6.5 Conversation Management
+
+- New conversations inherit the workspace's active documents, and each
+  conversation records which document IDs were attached.
+- Sidebar actions rename, pin, and delete conversations. Deletion removes the
+  conversation and its messages after confirmation.
+- On reload, the active conversation's messages are restored from the
+  database. Pinned state is stored locally in the browser.
+
+## 7. State and Feedback
+
+| State       | Representation                                                   |
+| ----------- | ---------------------------------------------------------------- |
+| Idle        | Composer ready with placeholder for current document state       |
+| Ingesting   | Six-step progress list; composer and upload locked               |
+| Retrieving  | Subtle searching state while hybrid retrieval runs               |
+| Streaming   | Animated token reveal; Send becomes Stop                         |
+| Error       | Inline error card or message; workspace remains usable           |
+| Empty chat  | Home view with suggestions when documents are present            |
+
+## 8. Accessibility
+
+- Interactive targets are at least 40 x 40 px on touch layouts.
+- Body text is tuned to meet 4.5:1 contrast in both themes.
+- Keyboard support: Enter sends, Shift+Enter adds a newline, `/` focuses the
+  composer, and Escape closes the topmost dialog, menu, or panel.
+- Streaming status and the final answer are announced through a polite live
+  region. Individual streamed tokens are not announced.
+- `prefers-reduced-motion` disables entrance, sheet, view-transition, and
+  caret motion.
+
+## 9. Microcopy Voice
+
+- Direct and specific: "Ask about your PDF." rather than generic instructions.
+- Errors explain what failed and, where possible, what to do next.
+- No congratulatory language or exclamation marks.
+
+## 10. Responsive Behavior
+
+- Below 768 px: sidebar becomes a drawer, and the source panel becomes a bottom
+  sheet. The layout supports reading, citations, and short chat turns.
+- 768 px to 1279 px: single reading column with sources shown in a sheet.
+- 1280 px and above: three-column layout with conversation rail, reading
+  column, and docked source panel.

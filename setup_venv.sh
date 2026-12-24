@@ -19,5 +19,5 @@ echo "To activate in the future, run:"
 echo "  source venv/bin/activate"
 echo ""
 echo "To run the application:"
-echo "  chainlit run app.py"
+echo "  uvicorn api.main:app --reload --port 8000"
 

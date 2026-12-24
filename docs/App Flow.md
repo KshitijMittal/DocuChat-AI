@@ -1,21 +1,20 @@
 # App Flow - DocuChat-AI
 
 This document outlines the user journey and system logic flow for DocuChat-AI,
-delivered through the React SPA + FastAPI backend (replacing the prior Chainlit
-interface).
+delivered through a React SPA and FastAPI backend.
 
 ## 1. Landing & Authentication
 1. **Initial View**: A clean login/landing screen (React).
 2. **Access Choice**:
    - **Demo Mode**: Uses the owner's provided API key (subject to strict rate limits).
    - **BYOK (Bring Your Own Key)**: User supplies their own Google Gemini key in Settings after login.
-3. **Identity**: Email/password login via Supabase Auth through `POST /auth/login`. On first use, the backend auto-signs-up the account (same behavior as before). The returned JWT is stored client-side and sent as `Authorization: Bearer` on subsequent requests.
+3. **Identity**: Email/password login via Supabase Auth through `POST /auth/login`, or Google sign-in from the landing card. On first use, the backend auto-signs-up the account. The returned JWT is stored client-side and sent as `Authorization: Bearer` on subsequent requests.
 
 ## 2. Document Ingestion Flow
-1. **Upload**: User clicks the **➕** in the composer (or "New Conversation" in the sidebar) and selects a PDF file (max 50MB).
+1. **Upload**: User clicks the paperclip in the composer (or attaches a PDF to the current chat) and selects a PDF file (max 50 MB).
 2. **Asynchronous Processing (Status Stepper)**:
    - The backend `/documents/upload` runs PyMuPDF extraction + LangChain parent-child chunking + Gemini embeddings, storing vectors in Supabase pgvector.
-   - The UI displays progress: "Extracting Text" → "Chunking" → "Generating Embeddings" → "Storing in Database" → "Initialising RAG" → "✅ Ready".
+   - The UI displays progress: "Extracting text", "Chunking", "Generating embeddings", "Storing in database", "Initialising RAG", and "Ready".
 3. **Confirmation**: A "Ready to go" card unlocks the chat input.
 
 ## 3. Query & Response Loop
@@ -32,7 +31,7 @@ interface).
 
 ## 4. Conversation Management
 1. **New Chat**: User clicks "New Conversation" to start fresh (document context carries over).
-2. **History Panel**: Sidebar lists past conversations with inline **✏️ rename · 📌 pin · 🗑️ delete** actions; pinned items sort first. Clicking a conversation loads *only* its messages — the transcript is cleanly switched (no mixing of chats).
+2. **History Panel**: Sidebar lists past conversations with inline rename, pin, and delete actions; pinned items sort first. Clicking a conversation loads only its messages, so the transcript switches cleanly between chats.
 3. **Deletion**: User can delete conversations (cascades to messages) and documents (cascades to chunks).
 
 ## 5. Session Termination

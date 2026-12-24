@@ -1,5 +1,4 @@
-"""Regression tests for the polish pass: instant small talk, usage meters,
-document previews and legacy chat-title cleanup."""
+"""Tests for small talk, usage accounting, response cleanup, previews, and titles."""
 
 from __future__ import annotations
 

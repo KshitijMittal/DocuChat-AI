@@ -7,8 +7,9 @@ The generator builds a prompt from:
     - Recent conversation history (last 6 exchanges) for follow-up awareness.
     - The current user query.
 
-It then calls ``gemini-3.5-flash-lite`` with ``stream=True`` and yields tokens
-as they arrive, enabling a real-time "typing" experience in the UI.
+It then calls the configured Gemini model (``GEMINI_MODEL``, default
+``gemini-3.5-flash-lite``) with ``stream=True`` and yields tokens as they
+arrive for streaming display in the UI.
 """
 
 from __future__ import annotations
@@ -30,14 +31,11 @@ from api.services.usage import usage_tracker
 
 logger = logging.getLogger(__name__)
 
-# ──────────────────────────────────────────────
 # Constants
-# ──────────────────────────────────────────────
 
 # Gemini chat model. Override with GEMINI_MODEL in the environment if needed.
-# gemini-3.6-flash's free tier only allows ~20 requests/day and was exhausting
-# after a few test turns; flash-lite has a much larger free daily allowance
-# and lower latency, which is plenty for extract-and-cite RAG answers.
+# flash-lite has a larger free daily allowance and lower latency than the
+# standard Flash models, which is enough for extract-and-cite RAG answers.
 MODEL_NAME = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 HISTORY_WINDOW = 6  # last N messages used for follow-up awareness
 
@@ -580,13 +578,11 @@ def build_system_prompt(persona: str, reasoning: str) -> str:
     )
 
 
-# ──────────────────────────────────────────────
 # Generator class
-# ──────────────────────────────────────────────
 
 class GeminiGenerator:
     """
-    Streams response tokens from Gemini 3.6 Flash, grounded in the
+    Streams response tokens from the configured Gemini model, grounded in the
     provided document chunks and conversation history.
 
     Parameters

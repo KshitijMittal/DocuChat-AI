@@ -1,5 +1,4 @@
-"""Regression tests for per-chat documents, editable turns, reliability
-(timeouts/error persistence) and auth outage classification."""
+"""Tests for chat binding, message persistence, stream reliability, and auth handling."""
 
 from __future__ import annotations
 

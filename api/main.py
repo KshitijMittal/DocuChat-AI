@@ -76,9 +76,7 @@ def public_config() -> dict:
     }
 
 
-# ──────────────────────────────────────────────
 # Serve the compiled SPA (production / Render)
-# ──────────────────────────────────────────────
 @app.middleware("http")
 async def revalidate_spa_shell(request, call_next):
     # index.html is unhashed; without no-cache browsers keep serving the old

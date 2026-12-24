@@ -10,15 +10,15 @@ dist/
 .venv/
 venv/
 env/
+test_venv/
 
-# Node / frontend build artifacts (rebuilt inside the Docker frontend stage)
+# Node / frontend build artifacts (rebuilt in the Docker frontend stage)
 frontend/node_modules/
 frontend/dist/
 
-# Environment & secrets
+# Environment and secrets
 .env
 .env.local
-secrets.toml
 *.pem
 
 # IDE / OS
@@ -29,7 +29,6 @@ Thumbs.db
 
 # Caches
 .mypy_cache/
-.ruff_cache/
 .pytest_cache/
 .coverage
 htmlcov/
@@ -40,26 +39,12 @@ htmlcov/
 .gitattributes
 .github/
 
-# Local-only docs & notes
+# Local docs and notes
 docs/
 *.md
 !README.md
 
-# Temporary
+# Temporary files
 *.log
 *.tmp
 .temp/
-.parts/
-
-# Local venvs / test venvs
-test_venv/
-.pytest_cache/
-
-# Legacy Chainlit artifacts (no longer used)
-.chainlit/
-public/
-chainlit.md
-chainlit.config.toml
-app.py
-run.ps1
-heartbeat/supervisord.conf

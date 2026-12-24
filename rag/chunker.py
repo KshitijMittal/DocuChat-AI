@@ -27,9 +27,7 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 logger = logging.getLogger(__name__)
 
-# ──────────────────────────────────────────────
 # Constants
-# ──────────────────────────────────────────────
 
 PARENT_SIZE = 512
 CHILD_SIZE = 256
@@ -43,9 +41,7 @@ _ENCODING = "cl100k_base"  # tiktoken encoding used by Gemini models
 _SEPARATORS = ["\n\n", "\n", ". ", " ", ""]
 
 
-# ──────────────────────────────────────────────
 # Public API
-# ──────────────────────────────────────────────
 
 def chunk_document(
     full_text: str,
@@ -167,9 +163,7 @@ def estimate_chunk_count(full_text: str) -> int:
     return parent_count * max(1, PARENT_SIZE // CHILD_SIZE)
 
 
-# ──────────────────────────────────────────────
 # Internal helpers
-# ──────────────────────────────────────────────
 
 def _resolve_page(
     chunk: str,

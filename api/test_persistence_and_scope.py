@@ -1,5 +1,4 @@
-"""Regression tests for the step-3 fixes: source persistence, storage-path
-recording, and document scoping for unscoped conversations."""
+"""Tests for message/document persistence, document deletion, and chat scope."""
 
 from __future__ import annotations
 

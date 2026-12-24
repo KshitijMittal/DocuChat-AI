@@ -128,7 +128,6 @@ export default function App() {
   const freshIds = useRef<Set<string>>(new Set());
   const loadedRef = useRef<Set<string>>(new Set());
 
-  /* ----- theme ----- */
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle("dark", theme === "dark");
@@ -136,7 +135,6 @@ export default function App() {
     localStorage.setItem("dc_theme", theme);
   }, [theme]);
 
-  /* ----- sidebar collapse persistence ----- */
   useEffect(() => {
     localStorage.setItem("dc_sidebar_collapsed", sidebarCollapsed ? "1" : "0");
     const el = sidebarRef.current;
@@ -170,13 +168,11 @@ export default function App() {
     loadedRef.current.clear();
   }, []);
 
-  /* ----- global 401 handler (expireSession already cleared tokens) ----- */
   useEffect(() => {
     setUnauthorizedHandler(() => resetWorkspace());
     return () => setUnauthorizedHandler(null);
   }, [resetWorkspace]);
 
-  /* ----- profile ----- */
   useEffect(() => {
     if (!auth.isAuthenticated) return;
     let cancelled = false;
@@ -188,28 +184,27 @@ export default function App() {
         // still use it, so reflect that in the UI.
         if (p.has_byok) setByokVerified(true);
       })
-      .catch(() => {
-        /* ignore */
+      .catch((err) => {
+        console.error("Failed to load profile", err);
       });
     return () => {
       cancelled = true;
     };
   }, [auth.isAuthenticated]);
 
-  /* ----- conversation + document lists ----- */
   const refreshConversations = useCallback(async () => {
     try {
       setConversations(await getConversations());
-    } catch {
-      /* ignored */
+    } catch (err) {
+      console.error("Failed to load conversations", err);
     }
   }, []);
 
   const refreshDocuments = useCallback(async () => {
     try {
       setDocuments(await getDocuments());
-    } catch {
-      /* ignored */
+    } catch (err) {
+      console.error("Failed to load documents", err);
     }
   }, []);
 
@@ -219,12 +214,11 @@ export default function App() {
     void refreshDocuments();
   }, [auth.isAuthenticated, refreshConversations, refreshDocuments]);
 
-  /* ----- usage polling ----- */
   const refreshUsage = useCallback(async () => {
     try {
       setUsage(await getUsage());
-    } catch {
-      /* ignored */
+    } catch (err) {
+      console.error("Failed to load usage", err);
     }
   }, []);
 
@@ -243,7 +237,6 @@ export default function App() {
     };
   }, [auth.isAuthenticated, refreshUsage]);
 
-  /* ----- Esc closes the top layer ----- */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
@@ -255,7 +248,6 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  /* ----- restore persisted messages ----- */
   useEffect(() => {
     if (!activeId || ingesting) return;
     if (loadedRef.current.has(activeId)) return;
@@ -283,15 +275,14 @@ export default function App() {
           [activeId]: prev[activeId]?.length ? prev[activeId] : mapped
         }));
       })
-      .catch(() => {
-        /* ignore */
+      .catch((err) => {
+        if (!cancelled) console.error("Failed to load messages", err);
       });
     return () => {
       cancelled = true;
     };
   }, [activeId, ingesting, messagesByConv]);
 
-  /* ----- message helpers ----- */
   const appendMessage = useCallback((convId: string, msg: ChatMessage) => {
     freshIds.current.add(msg.id);
     setMessagesByConv((prev) => ({
@@ -320,7 +311,6 @@ export default function App() {
     setApiKeyOpen(false);
   }, []);
 
-  /* ----- chat turn ----- */
   const runTurn = useCallback(
     (
       convId: string,
@@ -484,7 +474,6 @@ export default function App() {
     setBusyConvId(null);
   }, [updateMessage]);
 
-  /* ----- upload ----- */
   const handleUpload = useCallback(
     async (file: File) => {
       if (ingesting) return;
@@ -659,15 +648,14 @@ export default function App() {
     [activeId, ingesting, appendMessage, updateMessage, refreshDocuments, refreshUsage, reduce]
   );
 
-  /* ----- conversation actions ----- */
   const handleRename = useCallback(async (id: string, title: string) => {
     try {
       await renameConversation(id, title);
       setConversations((prev) =>
         prev.map((c) => (c.id === id ? { ...c, title } : c))
       );
-    } catch {
-      /* ignored */
+    } catch (err) {
+      console.error("Failed to rename conversation", err);
     }
   }, []);
 
@@ -681,8 +669,8 @@ export default function App() {
       }
       try {
         await deleteConversation(id);
-      } catch {
-        /* ignored */
+      } catch (err) {
+        console.error("Failed to delete conversation", err);
       }
       setConversations((prev) => prev.filter((c) => c.id !== id));
       setMessagesByConv((prev) => {
@@ -706,7 +694,6 @@ export default function App() {
     });
   }, []);
 
-  /* ----- settings ----- */
   const handleByokSave = useCallback(
     (value: string) => {
       setByok(value);
@@ -714,8 +701,8 @@ export default function App() {
       void putProfile(
         value.trim() ? value.trim() : null,
         profile?.name ?? null
-      ).catch(() => {
-        /* ignored */
+      ).catch((err) => {
+        console.error("Failed to save API key", err);
       });
     },
     [profile?.name]
@@ -728,8 +715,8 @@ export default function App() {
           ? { ...prev, name: value }
           : { email: auth.email ?? "", has_byok: false, name: value }
       );
-      void putProfile(byok, value).catch(() => {
-        /* ignored */
+      void putProfile(byok, value).catch((err) => {
+        console.error("Failed to save display name", err);
       });
     },
     [auth.email, byok]
@@ -796,7 +783,6 @@ export default function App() {
   const hasKey = byokVerified || !!byok;
   const hasDocuments = (activeConversation?.document_ids.length ?? 0) > 0;
 
-  /* ----- signed-out: landing owns the screen ----- */
   if (!auth.isAuthenticated) {
     return <Landing />;
   }

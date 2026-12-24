@@ -1,4 +1,3 @@
--- ═══════════════════════════════════════════════════════════════════
 -- DocuChat AI — RPC hotfix
 --
 -- Addresses two issues found during integration testing:
@@ -8,11 +7,8 @@
 --      instead of the chunk content, degrading precision.
 --
 -- Safe to re-run (OR REPLACE).
--- ═══════════════════════════════════════════════════════════════════
 
--- ──────────────────────────────────────────────
 -- 1. Vector search — harden against NULL embeddings
--- ──────────────────────────────────────────────
 
 DROP FUNCTION IF EXISTS public.match_chunks_vector(
     query_embedding vector,
@@ -54,10 +50,8 @@ AS $$
     LIMIT match_count;
 $$;
 
--- ──────────────────────────────────────────────
 -- 2. Keyword search — rank over chunk content, fall back to the
 --    parent block so exact phrases that span children still match.
--- ──────────────────────────────────────────────
 
 DROP FUNCTION IF EXISTS public.match_chunks_keyword(
     search_query text,

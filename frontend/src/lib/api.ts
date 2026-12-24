@@ -88,7 +88,7 @@ async function request<T>(
         const text = await res.text();
         if (text) message = text;
       } catch {
-        /* ignore */
+        // Body is already consumed or unreadable; keep the status message.
       }
     }
     throw new Error(message);
@@ -198,7 +198,7 @@ export async function getDocumentFile(id: string): Promise<Blob> {
       const body = await res.json();
       if (body && typeof body.detail === "string") message = body.detail;
     } catch {
-      /* ignore */
+      // Non-JSON error body; keep the status message.
     }
     throw new Error(message);
   }

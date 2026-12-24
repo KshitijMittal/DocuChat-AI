@@ -1,5 +1,5 @@
 """
-Unit tests for the RAG pipeline (Phase 2).
+Unit tests for the RAG pipeline.
 
 Run with::
 

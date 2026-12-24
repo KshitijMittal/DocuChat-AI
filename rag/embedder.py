@@ -40,9 +40,7 @@ from rag.generator import _is_quota_error, _quota_details
 
 logger = logging.getLogger(__name__)
 
-# ──────────────────────────────────────────────
 # Constants
-# ──────────────────────────────────────────────
 
 BATCH_SIZE = int(os.environ.get("GEMINI_EMBED_BATCH_SIZE", "20"))
 DELAY_BETWEEN_BATCHES = 0.5   # Seconds between batches (up to 20 chunks each)
@@ -140,9 +138,7 @@ _RETRY_ARGS = {
 }
 
 
-# ──────────────────────────────────────────────
 # Embedder class
-# ──────────────────────────────────────────────
 
 class GeminiEmbedder:
     """
@@ -162,7 +158,7 @@ class GeminiEmbedder:
         self._user_id = user_id
         self._pace_key = hashlib.sha256(api_key.encode("utf-8")).digest()
 
-    # ── Public API ──────────────────────────────
+    # Public API
 
     def embed_chunks(self, chunks: List[Dict]) -> List[Dict]:
         """
@@ -231,7 +227,7 @@ class GeminiEmbedder:
         )
         return chunks
 
-    # ── Internal helpers ────────────────────────
+    # Internal helpers
 
     def embed_query(self, query: str) -> List[float]:
         """Embed one search query."""

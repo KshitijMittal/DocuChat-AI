@@ -29,9 +29,7 @@ from rag.embedder import GeminiEmbedder
 
 logger = logging.getLogger(__name__)
 
-# ──────────────────────────────────────────────
 # Constants
-# ──────────────────────────────────────────────
 
 RRF_CONSTANT = 60   # standard RRF k constant
 VECTOR_TOP_K = 10   # candidates from vector search
@@ -39,9 +37,7 @@ KEYWORD_TOP_K = 10  # candidates from keyword search
 FINAL_TOP_K = 5     # final results after RRF fusion
 
 
-# ──────────────────────────────────────────────
 # Retriever class
-# ──────────────────────────────────────────────
 
 class HybridRetriever:
     """

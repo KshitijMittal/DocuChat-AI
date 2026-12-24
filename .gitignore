@@ -10,8 +10,7 @@ dist/
 downloads/
 eggs/
 .eggs/
-# Python build artifacts (anchored to the repo root so they do not swallow
-# application directories such as frontend/src/lib/)
+# Root only, so these do not swallow application directories like src/lib/
 /lib/
 /lib64/
 parts/
@@ -36,11 +35,6 @@ venv.bak/
 *.swp
 *.swo
 *~
-.DS_Store
-
-# Streamlit
-.streamlit/secrets.toml
-.streamlit/cache/
 
 # Temporary files
 *.tmp
@@ -53,31 +47,18 @@ venv.bak/
 .env.local
 .env.*.local
 
-# FAISS index
-*.index
-*.pkl
-
-# Pytest
+# Test, coverage and type-checker caches
 .pytest_cache/
 .coverage
 coverage.xml
 htmlcov/
 coverage/
-
-# Type checker cache
 .mypy_cache/
-.ruff_cache/
-
-# Chainlit auto-generated translations
-.chainlit/translations/
 
 # OS
-Thumbs.db
 .DS_Store
+Thumbs.db
 
-# Node.js / TypeScript build artifacts
+# Node / TypeScript
 node_modules/
 *.tsbuildinfo
-
-# Design review artifacts (screenshots)
-.impeccable/

@@ -202,8 +202,8 @@ export default function Message({
         setCopied(true);
         setTimeout(() => setCopied(false), 1500);
       })
-      .catch(() => {
-        /* ignore */
+      .catch((err) => {
+        console.error("Failed to copy answer", err);
       });
   }
 

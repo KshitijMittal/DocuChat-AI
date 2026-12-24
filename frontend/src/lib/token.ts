@@ -58,7 +58,7 @@ export function expireSession(): void {
   try {
     localStorage.setItem("dc_session_expired", String(Date.now()));
   } catch {
-    /* ignore */
+    // localStorage can be unavailable (for example in private mode).
   }
   emit(SESSION_EXPIRED_EVENT);
 }

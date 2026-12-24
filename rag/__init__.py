@@ -1,13 +1,9 @@
 """
-DocuChat-AI RAG Pipeline.
+DocuChat-AI RAG pipeline: parent-child chunking, Gemini embeddings with
+rate-limit pacing, hybrid search (pgvector + full-text via RRF), and Gemini
+response streaming.
 
-A production-grade Retrieval-Augmented Generation pipeline with:
-    - Parent-child chunking for precision + context
-    - Gemini embeddings (768-dim) with batched rate-limit handling
-    - Hybrid search (vector + keyword) with Reciprocal Rank Fusion
-    - Streaming response generation with conversation history
-
-Import directly from submodules:
+Import from submodules:
     from rag.chunker import chunk_document
     from rag.embedder import GeminiEmbedder
     from rag.retriever import HybridRetriever

@@ -3,14 +3,12 @@
 ## 1. System Architecture
 DocuChat-AI is a modular, asynchronous RAG web application. It separates a
 **React single-page frontend** from a **FastAPI (Python) backend service layer**
-that wraps the existing RAG engine. This replaces the previous Chainlit bundle,
-giving full control over the UI while reusing the proven retrieval/generation
-logic already implemented in `rag/` and `db/`.
+that wraps the RAG engine in `rag/` and the database layer in `db/`.
 
 ### 1.1 Core Tech Stack
-- **Frontend**: React 18 + TypeScript, built with Vite; styled with Tailwind CSS (+ shadcn/ui primitives).
-- **Backend**: FastAPI (Python 3.11) — exposes REST + SSE; wraps `rag/` (embedder, retriever, generator, chunker) and `db/` (Supabase CRUD).
-- **LLM/Embeddings**: Google Gemini API (`gemini-3.6-flash` chat, `gemini-embedding-001` embeddings; model overridable via `GEMINI_MODEL` env). BYOK supported.
+- **Frontend**: React 18 + TypeScript, built with Vite; styled with Tailwind CSS and Radix primitives.
+- **Backend**: FastAPI (Python 3.11) exposing REST + SSE; wraps `rag/` (embedder, retriever, generator, chunker) and `db/` (Supabase CRUD).
+- **LLM/Embeddings**: Google Gemini API (`gemini-3.5-flash-lite` by default, `gemini-embedding-001` embeddings; chat model overridable via `GEMINI_MODEL`). BYOK supported.
 - **Database**: Supabase (PostgreSQL + pgvector) with Row-Level Security.
 - **Processing**: PyMuPDF (text extraction) + LangChain text splitters (parent-child chunking).
 - **Streaming**: Server-Sent Events (SSE) over HTTP for token streaming and live ingestion progress.
@@ -59,7 +57,7 @@ To ensure maximum accuracy, the system executes two parallel queries:
 ## 4. Security & Privacy
 
 ### 4.1 Authentication
-- Supabase Auth (email/password) via FastAPI `/auth/login` + first-use auto-signup (mirrors prior behavior).
+- **Authentication**: Supabase Auth (email/password) via FastAPI `/auth/login` plus first-use auto-signup. Google sign-in is also supported in the SPA.
 - Supabase returns a JWT + refresh token. The React app keeps both in `localStorage` (`lib/token.ts`) and sends the access token as `Authorization: Bearer`, refreshing transparently when it is near expiry. `localStorage` is readable by any script on the origin, so a stored XSS could exfiltrate the session; the SPA mitigates this by never rendering model output as raw HTML.
 - FastAPI verifies the JWT (via Supabase) before every tenant-scoped call, then constructs an anon Supabase client authenticated with the user's session so RLS enforces `auth.uid()` isolation.
 
@@ -74,11 +72,11 @@ To ensure maximum accuracy, the system executes two parallel queries:
 - Falls back to owner's key when user key absent.
 
 ## 5. Performance Constraints
-- **Embedding Batches**: 5 chunks/batch with 500ms delay (rate-limit avoidance).
+- **Embedding Batches**: 20 chunks per batch by default, paced by a per-key token bucket (90 input texts/minute by default). `GEMINI_EMBED_BATCH_SIZE` and `GEMINI_EMBED_REQUESTS_PER_MINUTE` override these.
 - **Retry Strategy**: Exponential backoff up to 5 attempts for transient API failures.
 - **Context Window**: Last 6 conversation messages included for follow-up awareness.
 
 ## 6. Monitoring & Observability
 - Structured logging via Python `logging` module.
 - Health-check endpoint `/health` for the UptimeRobot monitor and heartbeat pinger.
-- Errors surfaced as SSE `event: error` frames to the client, which renders an error card. No Chainlit dependency.
+- Errors are returned as SSE `event: error` frames to the client, which renders an error card.

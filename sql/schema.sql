@@ -1,21 +1,15 @@
--- ═══════════════════════════════════════════════════════════════════
 -- DocuChat AI — Supabase schema (idempotent)
 --
 -- Run this in the Supabase SQL Editor on a fresh project.
 -- Safe to re-run: every object is created with IF NOT EXISTS /
 -- OR REPLACE so it can be applied repeatedly without errors.
--- ═══════════════════════════════════════════════════════════════════
 
--- ──────────────────────────────────────────────
 -- Extensions
--- ──────────────────────────────────────────────
 
 CREATE EXTENSION IF NOT EXISTS vector;
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
--- ──────────────────────────────────────────────
 -- 1. profiles — one row per auth user (BYOK key lives here)
--- ──────────────────────────────────────────────
 
 CREATE TABLE IF NOT EXISTS public.profiles (
     id               uuid PRIMARY KEY REFERENCES auth.users (id) ON DELETE CASCADE,
@@ -29,9 +23,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
 ALTER TABLE public.profiles
     ADD COLUMN IF NOT EXISTS name text;
 
--- ──────────────────────────────────────────────
 -- 2. documents
--- ──────────────────────────────────────────────
 
 CREATE TABLE IF NOT EXISTS public.documents (
     id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -63,9 +55,7 @@ ALTER TABLE public.documents
 CREATE INDEX IF NOT EXISTS idx_documents_user_id
     ON public.documents (user_id);
 
--- ──────────────────────────────────────────────
 -- 3. chunks — parent-child pairs + pgvector embedding
--- ──────────────────────────────────────────────
 
 CREATE TABLE IF NOT EXISTS public.chunks (
     id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -85,9 +75,7 @@ CREATE INDEX IF NOT EXISTS idx_chunks_parent_keywords
     ON public.chunks
     USING gin (to_tsvector('english', content));
 
--- ──────────────────────────────────────────────
 -- 4. conversations
--- ──────────────────────────────────────────────
 
 CREATE TABLE IF NOT EXISTS public.conversations (
     id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -104,9 +92,7 @@ ALTER TABLE public.conversations
 CREATE INDEX IF NOT EXISTS idx_conversations_user_id
     ON public.conversations (user_id);
 
--- ──────────────────────────────────────────────
 -- 5. messages
--- ──────────────────────────────────────────────
 
 CREATE TABLE IF NOT EXISTS public.messages (
     id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -123,9 +109,7 @@ ALTER TABLE public.messages
 CREATE INDEX IF NOT EXISTS idx_messages_conversation_id
     ON public.messages (conversation_id, created_at DESC);
 
--- ──────────────────────────────────────────────
 -- 6. RPC: vector search (pgvector cosine similarity)
--- ──────────────────────────────────────────────
 
 -- Search is exact on purpose. An ANN index (ivfflat/hnsw) returns approximate
 -- neighbours unless probes/ef_search are tuned, which silently degrades
@@ -166,9 +150,7 @@ AS $$
     LIMIT match_count;
 $$;
 
--- ──────────────────────────────────────────────
 -- 7. RPC: keyword search (PostgreSQL full-text)
--- ──────────────────────────────────────────────
 
 DROP FUNCTION IF EXISTS public.match_chunks_keyword(text, uuid[], int);
 
@@ -209,9 +191,7 @@ AS $$
     LIMIT match_count;
 $$;
 
--- ──────────────────────────────────────────────
 -- 8. Row-Level Security (multi-tenancy)
--- ──────────────────────────────────────────────
 
 ALTER TABLE public.profiles      ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.documents     ENABLE ROW LEVEL SECURITY;
@@ -272,9 +252,7 @@ CREATE POLICY "messages_all_own" ON public.messages
         )
     );
 
--- ──────────────────────────────────────────────
 -- 9. Storage bucket for PDFs
--- ──────────────────────────────────────────────
 
 INSERT INTO storage.buckets (id, name, public)
 VALUES ('documents', 'documents', false)

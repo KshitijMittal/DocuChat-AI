@@ -26,9 +26,7 @@ def _clean_title(title: str) -> str:
     return re.sub(r"^Chat about[\s:]+", "", title or "", flags=re.IGNORECASE).strip() or title
 
 
-# ──────────────────────────────────────────────
 # Documents
-# ──────────────────────────────────────────────
 
 
 def create_document(
@@ -151,9 +149,7 @@ def delete_messages(conversation_id: str) -> None:
     supabase.table("messages").delete().eq("conversation_id", conversation_id).execute()
 
 
-# ──────────────────────────────────────────────
 # Chunks
-# ──────────────────────────────────────────────
 
 
 # The deployed chunks.embedding column is NOT NULL. Documents whose embedding
@@ -192,9 +188,7 @@ def store_chunks(chunks: list[dict], document_id: str) -> None:
         supabase.table("chunks").insert(batch).execute()
 
 
-# ──────────────────────────────────────────────
 # Conversations
-# ──────────────────────────────────────────────
 
 
 def create_conversation(user_id: str, title: str, document_ids: list[str]) -> dict:
@@ -304,9 +298,7 @@ def attach_document(conversation_id: str, document_id: str) -> None:
         ).eq("id", conversation_id).execute()
 
 
-# ──────────────────────────────────────────────
 # Messages
-# ──────────────────────────────────────────────
 
 
 def save_message(
@@ -435,9 +427,7 @@ def delete_messages_from(conversation_id: str, message_id: str) -> bool:
     return True
 
 
-# ──────────────────────────────────────────────
 # Profiles (BYOK)
-# ──────────────────────────────────────────────
 
 
 def upsert_profile(user_id: str, email: str, name: Optional[str] = None) -> None:
@@ -445,8 +435,8 @@ def upsert_profile(user_id: str, email: str, name: Optional[str] = None) -> None
 
     Uses the service-role client on purpose: the ``profiles`` table has RLS
     enabled with only SELECT/UPDATE policies (no INSERT), so a user-scoped
-    insert is blocked. It is also called during login before any Chainlit
-    session exists, so no user JWT is available yet.
+    insert is blocked. It is also called during login before a user session
+    exists, so no user JWT is available yet.
     """
     supabase = get_admin_supabase()
     row = {"id": user_id, "email": email}

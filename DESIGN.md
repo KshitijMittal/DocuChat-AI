@@ -105,15 +105,15 @@ components:
 
 ## Overview
 
-The app is an instrument for reading a document, not a chat window. It refuses
-the category default — a centred greeting, a rounded bubble stack, a floating
-pill input over a soft gradient. Instead: a graphite ground, 1 px hairline
+The app is an instrument for reading a document, not a chat window. It avoids
+the category default (a centred greeting, a rounded bubble stack, a floating
+pill input over a soft gradient). Instead: a graphite ground, 1 px hairline
 geometry, and one acid-yellow signal reserved for machine state. The memorable
 moment is the answer itself, arriving as measured prose whose footnotes open the
 page they came from without leaving the transcript.
 
 Every surface is **Operate** mode: the user is completing a task, so ambition
-shows as precision and restraint, not as decoration. Nothing is invented — page
+shows as precision and restraint, not as decoration. Nothing is invented: page
 counts, chunk counts, relevance scores and token budgets are the only numbers on
 screen.
 
@@ -126,7 +126,7 @@ Two themes of the same world: graphite at night, paper under daylight.
   card and document lists sit on `surface`. `surface-2` marks the active row,
   `surface-3` marks meter tracks and inline code.
 - **Line / line-strong** are the only borders. A 1 px hairline does the work
-  shadows do elsewhere. `line-strong` is for interactive edges — the user
+  shadows do elsewhere. `line-strong` is for interactive edges: the user
   message, the focused composer, hovered cards.
 - **Ink / ink-2 / ink-3** are the three text weights. `ink-3` is the floor for
   metadata and mono labels and is tuned to clear 4.5:1 on both grounds; never
@@ -160,7 +160,7 @@ makes the screen read as an instrument.
   conversation list, grouped Pinned / Today / Yesterday / Previous 7 Days / Older.
   Below `lg` it becomes an off-canvas drawer.
 - A **56 px header** carries the conversation title, the document count and the
-  theme toggle. On the home screen it carries nothing on desktop — the rail
+  theme toggle. On the home screen it carries nothing on desktop; the rail
   already owns the wordmark.
 - The **reading column** is 720 px wide including 20 px (mobile) / 24 px (desktop)
   gutters, so text measures 672 px. Prose inside it caps at `68ch`. The composer
@@ -174,9 +174,9 @@ makes the screen read as an instrument.
 
 Depth comes from hairlines and one soft shadow, never from glow.
 
-- `shadow-raised` — composer card, landing auth card.
-- `shadow-float` — menus and dialogs.
-- `shadow-sheet` — the mobile source sheet.
+- `shadow-raised`: composer card, landing auth card.
+- `shadow-float`: menus and dialogs.
+- `shadow-sheet`: the mobile source sheet.
 
 Each carries a 1 px top highlight in the line colour plus a large, low-opacity
 blur with a negative spread. There is no second shadow level and no coloured
@@ -201,7 +201,7 @@ avatars above 24 px.
 - **Source panel**: filename, page, score, then the retrieved excerpt.
 - **Ingestion stepper**: a six-row measured list with a 1 px accent progress bar;
   collapses to a single "Ready to ask" line when finished.
-- **Buttons**: 40 px high, 6 px radius, three levels — primary (accent fill),
+- **Buttons**: 40 px high, 6 px radius, three levels: primary (accent fill),
   secondary (surface + line border), ghost (text only). All have a 0.985 press
   scale.
 - **Icon buttons**: 40 × 40 px, 6 px radius, `ink-2` → `ink` on hover.

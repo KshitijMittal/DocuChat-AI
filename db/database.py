@@ -67,9 +67,7 @@ def get_admin_supabase() -> Client:
     return create_client(_url(), _service_key())
 
 
-# ──────────────────────────────────────────────
 # Per-request authenticated user client
-# ──────────────────────────────────────────────
 
 _user_client_var: ContextVar[Optional[Client]] = ContextVar(
     "user_supabase_client", default=None

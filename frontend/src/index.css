@@ -7,10 +7,6 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ------------------------------------------------------------------ *
- * Precision Instrument — token system
- * Light is the same world under daylight, not a separate theme.
- * ------------------------------------------------------------------ */
 @layer base {
   :root {
     color-scheme: light;
@@ -89,7 +85,6 @@
        every focus ring snap into a box. */
   }
 
-  /* Themed scrollbars: the cheapest signal that a page was built, not assembled. */
   * {
     scrollbar-width: thin;
     scrollbar-color: rgb(var(--line-strong)) transparent;
@@ -113,11 +108,7 @@
   }
 }
 
-/* ------------------------------------------------------------------ *
- * Primitives
- * ------------------------------------------------------------------ */
 @layer components {
-  /* Mono micro-label: the instrument voice. */
   .label {
     font-family: "IBM Plex Mono", ui-monospace, monospace;
     font-size: 11px;
@@ -234,7 +225,6 @@
     background-color: rgb(var(--surface));
   }
 
-  /* A measured rule: signature geometry, not decoration. */
   .rule-ticks {
     height: 5px;
     background-image: repeating-linear-gradient(
@@ -335,9 +325,6 @@
   }
 }
 
-/* ------------------------------------------------------------------ *
- * Answer prose
- * ------------------------------------------------------------------ */
 .prose-answer {
   font-size: 16px;
   line-height: 1.72;
@@ -445,7 +432,6 @@
   margin: 1.2em 0;
 }
 
-/* Inline citation marker: a measured footnote, not a superscript blob. */
 /* Footnote marker. Sits after the full stop (see preProcess) so it can never
    strand a lone period on the next line. */
 .cite {
@@ -508,9 +494,6 @@ button.cite:active {
   animation: fade-in 110ms ease-out;
 }
 
-/* ------------------------------------------------------------------ *
- * Motion — one authored vocabulary, all expo-out
- * ------------------------------------------------------------------ */
 @keyframes fade-in {
   from {
     opacity: 0;
