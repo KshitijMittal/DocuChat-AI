@@ -525,6 +525,7 @@ def classify_gemini_error(exc: BaseException) -> tuple[bool, str]:
         return False, str(exc)
     return True, "Gemini could not complete the response. Try again."
 
+
 # Persona voice instructions (UI/UX brief).
 _PERSONA_INSTRUCTIONS = {
     "Formal": "Use a formal, precise, and professional tone.",
@@ -810,7 +811,7 @@ class GeminiGenerator:
             usage_tracker.add_tokens(self._user_id, tokens)
         return text
 
-    async def _stream_with_retry(
+    async def _stream_with_retry(  # noqa: C901 - retry state machine
         self,
         prompt: str,
         thinking_level: types.ThinkingLevel = types.ThinkingLevel.MINIMAL,

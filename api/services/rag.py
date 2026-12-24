@@ -146,7 +146,7 @@ async def _followups_for(
     return fallback_followups(query, sources, history)
 
 
-async def ingest_stream(
+async def ingest_stream(  # noqa: C901 - ordered SSE pipeline
     user: dict,
     filename: str,
     pdf_bytes: bytes,
@@ -365,7 +365,7 @@ async def _save_assistant(
         logger.exception("Could not persist assistant message")
 
 
-async def _stream_turn(
+async def _stream_turn(  # noqa: C901 - ordered SSE event pipeline
     user: dict,
     conversation_id: str,
     query: str,
