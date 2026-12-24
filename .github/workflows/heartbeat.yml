@@ -1,8 +1,9 @@
-name: Heartbeat - keep the HF Space and Supabase awake
+name: Heartbeat - keep Supabase awake
 
-# Free-tier HF Spaces sleep and free-tier Supabase projects pause when idle.
-# GitHub disables scheduled workflows after 60 days without repo activity; a
-# manual run (workflow_dispatch) re-enables it.
+# Free-tier Supabase projects pause after ~7 days without activity; this cron
+# touches the DB every 6 hours. Render is kept awake separately by a 5-minute
+# UptimeRobot monitor on /health. GitHub disables scheduled workflows after 60
+# days without repo activity; a manual run (workflow_dispatch) re-enables it.
 on:
   schedule:
     - cron: "0 */6 * * *"
@@ -18,9 +19,9 @@ jobs:
           python-version: "3.11"
       - name: Install Supabase and Sentry clients
         run: pip install "supabase>=2.6.0" "sentry-sdk>=2.0.0"
-      - name: Ping Space and database
+      - name: Ping app and database
         env:
-          SPACE_URL: ${{ secrets.SPACE_URL }}
+          APP_URL: ${{ secrets.APP_URL }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}

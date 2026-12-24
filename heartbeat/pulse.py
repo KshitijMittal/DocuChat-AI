@@ -1,11 +1,12 @@
 """Heartbeat keep-alive pinger.
 
-Run on a schedule (GitHub Action, cron, etc.) to keep the Hugging Face Space
-web service awake AND to touch Supabase so its free-tier database does not
-hibernate.
+Run on a schedule (GitHub Action, cron, etc.) to touch Supabase so its
+free-tier database does not pause, and optionally ping the app's /health
+endpoint. The Render Free web service is kept awake separately by an
+external UptimeRobot monitor pinging /health every 5 minutes.
 
 Usage:
-    SPACE_URL=https://user-space.hf.space \
+    APP_URL=https://docuchat-ai.onrender.com \
     SUPABASE_URL=... SUPABASE_SERVICE_KEY=... \
     python heartbeat/pulse.py
 """
@@ -20,16 +21,16 @@ from contextlib import contextmanager
 import supabase
 
 
-def ping_space() -> None:
-    url = (os.environ.get("SPACE_URL") or "").rstrip("/")
+def ping_app() -> None:
+    url = (os.environ.get("APP_URL") or "").rstrip("/")
     if not url:
-        print("SPACE_URL not set; skipping space ping.")
+        print("APP_URL not set; skipping app ping.")
         return
     try:
         with urllib.request.urlopen(f"{url}/health", timeout=15) as resp:
-            print(f"Space ping {url}/health -> {resp.status}")
+            print(f"App ping {url}/health -> {resp.status}")
     except Exception as exc:  # pragma: no cover - network
-        print(f"Space ping failed: {exc}")
+        print(f"App ping failed: {exc}")
 
 
 def ping_supabase() -> None:
@@ -64,7 +65,7 @@ def _cron_monitor() -> Iterator[None]:
 
 def main() -> None:
     with _cron_monitor():
-        ping_space()
+        ping_app()
         ping_supabase()
 
 
