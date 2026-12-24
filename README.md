@@ -11,7 +11,7 @@ A multi-tenant **Retrieval-Augmented Generation (RAG)** platform for chatting wi
 > Design tokens and rationale are in [`DESIGN.md`](DESIGN.md).
 > The v1.0.0 release checklist is in [`docs/release-v1.0.0.md`](docs/release-v1.0.0.md).
 
-**Live demo:** not deployed yet — see [Deploy to Render](#-deploy-to-render). The service URL is added here once deployed.
+**Live demo:** https://docuchat-ai-np5s.onrender.com/ — deployed on Render Free (Docker) with Supabase + UptimeRobot keep-alive.
 
 ---
 
@@ -72,11 +72,23 @@ and the heartbeat keep-alive.
 
 ## 🖼️ Screenshots
 
-Fresh captures from the deployed app are tracked in
-[`docs/screenshots/SOURCES.md`](docs/screenshots/SOURCES.md) with provenance
-(URL, commit, viewport, theme). No screenshots are committed yet because the
-service is not deployed; local design-review snapshots under `.impeccable/` are
-gitignored and are not shipping assets.
+Fresh captures from the live Render deployment (`https://docuchat-ai-np5s.onrender.com/`, commit `956f5fa`) on 2026-12-24. Full provenance is recorded in [`docs/screenshots/SOURCES.md`](docs/screenshots/SOURCES.md).
+
+| Landing — light | Landing — dark |
+| --- | --- |
+| ![Landing page, light theme](docs/screenshots/landing-light.png) | ![Landing page, dark theme](docs/screenshots/landing-dark.png) |
+
+| Signed-in home | Cited answer + source panel — light |
+| --- | --- |
+| ![Signed-in home with document and suggestions](docs/screenshots/home-light.png) | ![Cited answer with source panel open, light theme](docs/screenshots/chat-cited-light.png) |
+
+| Cited answer + source panel — dark | Settings — dark |
+| --- | --- |
+| ![Cited answer with source panel open, dark theme](docs/screenshots/chat-cited-dark.png) | ![Settings dialog, dark theme](docs/screenshots/settings-dark.png) |
+
+| Mobile chat — dark | Mobile conversations drawer — dark |
+| --- | --- |
+| ![Mobile chat with cited answer and composer](docs/screenshots/mobile-chat.png) | ![Mobile conversations drawer open](docs/screenshots/mobile-drawer.png) |
 
 ---
 

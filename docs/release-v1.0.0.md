@@ -1,8 +1,24 @@
 # DocuChat-AI v1.0.0 — Release Notes & Gate Checklist
 
 Date prepared: 2026-12-22
-Status: **prepared locally; not yet tagged or published.** Push, Render
-service creation, UptimeRobot monitor, and account-based gates are pending.
+Status: **released as v1.0.0** — live at
+https://docuchat-ai-np5s.onrender.com/ (Render Free, commit `956f5fa`).
+
+## Live deployment verification (2026-12-24 UTC)
+
+- Render Free web service `docuchat-ai` (Singapore, Docker) is live at
+  `https://docuchat-ai-np5s.onrender.com/`.
+- `GET /health` → `200 {"status":"ok"}`; `GET /` serves the SPA; `GET /config`
+  returns the Supabase URL and anon key.
+- The heartbeat workflow `Heartbeat - keep Supabase awake` run #1 completed
+  green (Supabase DB ping and app `/health` ping).
+- Live Playwright smoke against a throwaway Supabase account: signed in, uploaded
+  a sample PDF, received a cited answer, and opened the source panel. The
+  throwaway user, document, conversation, and storage object were removed after
+  capture.
+- The previous Render service `language-translation-tool` is suspended.
+- All eight live screenshots are committed under `docs/screenshots/` with
+  provenance in `docs/screenshots/SOURCES.md` and embedded in `README.md`.
 
 ## Highlights
 
