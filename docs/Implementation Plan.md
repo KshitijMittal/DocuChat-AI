@@ -111,24 +111,25 @@ FastAPI** architecture (replacing the prior Chainlit build).
   not run because the configured Supabase host did not resolve. Awaits live
   project access.*
 - [ ] UptimeRobot monitor pings `/health` every 5 minutes and GitHub heartbeat cron keeps Supabase awake.
-  *Evidence: UptimeRobot setup documented in README; `.github/workflows/heartbeat.yml`
-  runs every 6 hours and now wires optional Sentry cron env vars;
-  `heartbeat/test_pulse.py` passes (including no-DSN zero-network path). Not
-  active yet because Render deploy, monitor setup, and repo secrets are pending.*
-- [ ] `README.md` includes live demo link and architecture diagram.
-  *Evidence: README now has the Mermaid architecture diagram, badges, deploy
-  steps, screenshots provenance, and known limits. Live demo link intentionally
-  not fabricated; pending the Render service URL.*
+  *Evidence (2026-12-24): Render service is live and the GitHub Actions
+  `Heartbeat - keep Supabase awake` run #1 completed green (Supabase DB ping +
+  app `/health` ping). UptimeRobot monitor setup is documented in README;
+  confirm the monitor is active in UptimeRobot.*
+- [x] `README.md` includes live demo link and architecture diagram.
+  *Evidence (2026-12-24): README links the live service at
+  `https://docuchat-ai-np5s.onrender.com/`, embeds all eight live screenshots with
+  provenance in `docs/screenshots/SOURCES.md`, and includes the Mermaid
+  architecture diagram.*
 - [x] `flake8` + `mypy` + `pytest` pass (backend); `tsc` + `vitest` pass (frontend).
   *Evidence (2026-12-22): flake8 `api/ rag/ db/` 0 issues; mypy success (30
   files); pytest **56 passed**; `npm run typecheck` clean; vitest **43 passed**
   (11 files); `npm run build` succeeded. CI runs the same via `.github/workflows/ci.yml`.*
-- [ ] Secrets set in Render: `GOOGLE_API_KEY`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_KEY`, `GEMINI_MODEL`.
-  *Evidence: `.env.sample` and README document them plus optional Sentry
-  variables; no Render service exists yet, so they cannot be set. Awaits the
-  Render account/service gate.*
+- [x] Secrets set in Render: `GOOGLE_API_KEY`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_KEY`, `GEMINI_MODEL`.
+  *Evidence (2026-12-24): the four required secrets are set on the Render
+  `docuchat-ai` service; `GEMINI_MODEL` is optional and uses the code default
+  (`gemini-3.5-flash-lite`). `/config` reports the Supabase URL and anon key.*
 
-Everything still unticked requires the production Supabase project, a Docker
-daemon, and the Render service; it cannot be completed from a local checkout. See
-`docs/release-v1.0.0.md` for the ordered gate runbook and
+Remaining unticked items require a Docker daemon (local compose/image-size
+check), the live two-user RLS proof, and confirmation that the UptimeRobot
+monitor is active. See `docs/release-v1.0.0.md` for the ordered gate runbook and
 `docs/review-verdict.md` for the finish review.
