@@ -27,15 +27,25 @@ def test_init_sentry_initialises_with_dsn(monkeypatch) -> None:
     assert init.call_args.kwargs["dsn"] == DSN
 
 
-def test_config_serves_frontend_dsn(monkeypatch) -> None:
+def test_config_serves_public_client_config(monkeypatch) -> None:
     monkeypatch.setenv("VITE_SENTRY_DSN", "https://web@example.ingest.sentry.io/2")
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co/")
+    monkeypatch.setenv("SUPABASE_ANON_KEY", "publishable-key")
     response = client.get("/config")
     assert response.status_code == 200
     assert response.json() == {
-        "sentry_dsn": "https://web@example.ingest.sentry.io/2"
+        "sentry_dsn": "https://web@example.ingest.sentry.io/2",
+        "supabase_url": "https://example.supabase.co",
+        "supabase_anon_key": "publishable-key",
     }
 
 
-def test_config_is_empty_without_frontend_dsn(monkeypatch) -> None:
+def test_config_is_empty_without_public_settings(monkeypatch) -> None:
     monkeypatch.delenv("VITE_SENTRY_DSN", raising=False)
-    assert client.get("/config").json() == {"sentry_dsn": ""}
+    monkeypatch.delenv("SUPABASE_URL", raising=False)
+    monkeypatch.delenv("SUPABASE_ANON_KEY", raising=False)
+    assert client.get("/config").json() == {
+        "sentry_dsn": "",
+        "supabase_url": "",
+        "supabase_anon_key": "",
+    }

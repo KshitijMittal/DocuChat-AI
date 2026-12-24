@@ -67,9 +67,13 @@ def health() -> dict:
 
 @app.get("/config")
 def public_config() -> dict:
-    # Sentry DSNs are public client identifiers; the SPA fetches this at
-    # runtime so HF Spaces secrets work without rebuilding the image.
-    return {"sentry_dsn": os.environ.get("VITE_SENTRY_DSN", "").strip()}
+    # Public client identifiers only (RLS protects data); fetched at runtime so
+    # HF Spaces secrets work without rebuilding the image.
+    return {
+        "sentry_dsn": os.environ.get("VITE_SENTRY_DSN", "").strip(),
+        "supabase_url": os.environ.get("SUPABASE_URL", "").strip().rstrip("/"),
+        "supabase_anon_key": os.environ.get("SUPABASE_ANON_KEY", "").strip(),
+    }
 
 
 # ──────────────────────────────────────────────
