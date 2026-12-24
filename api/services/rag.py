@@ -56,8 +56,8 @@ def resolve_api_key(user_id: str) -> str:
     owner = os.environ.get("GOOGLE_API_KEY")
     if not owner:
         raise ValueError(
-            "Missing GOOGLE_API_KEY. Add it to .env / HF secrets, or supply "
-            "your own key via Settings (BYOK)."
+            "Missing GOOGLE_API_KEY. Add it to .env / hosting env vars, or "
+            "supply your own key via Settings (BYOK)."
         )
     return owner
 

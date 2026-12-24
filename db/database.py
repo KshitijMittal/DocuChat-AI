@@ -35,7 +35,7 @@ def _url() -> str:
     if not url:
         raise ValueError(
             "SUPABASE_URL must be set. Check your .env file or "
-            "Hugging Face Space secrets."
+            "hosting environment variables."
         )
     return url
 
@@ -45,7 +45,7 @@ def _service_key() -> str:
     if not key:
         raise ValueError(
             "SUPABASE_SERVICE_KEY must be set. Check your .env file or "
-            "Hugging Face Space secrets."
+            "hosting environment variables."
         )
     return key
 
@@ -57,7 +57,7 @@ def _anon_key() -> str:
         # service key would silently bypass RLS for every user query.
         raise ValueError(
             "SUPABASE_ANON_KEY must be set. Check your .env file or "
-            "Hugging Face Space secrets."
+            "hosting environment variables."
         )
     return key
 

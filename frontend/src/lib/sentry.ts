@@ -7,7 +7,7 @@ interface PublicConfig {
 /**
  * Enable browser error reporting only when a DSN is available.
  * The DSN comes from the build-time VITE_SENTRY_DSN when set, otherwise from
- * the API's /config endpoint so runtime HF secrets work without a rebuild.
+ * the API's /config endpoint so runtime host secrets work without a rebuild.
  */
 export async function initSentry(): Promise<boolean> {
   let dsn = (import.meta.env.VITE_SENTRY_DSN ?? "").trim();

@@ -68,7 +68,7 @@ def health() -> dict:
 @app.get("/config")
 def public_config() -> dict:
     # Public client identifiers only (RLS protects data); fetched at runtime so
-    # HF Spaces secrets work without rebuilding the image.
+    # host environment variables work without rebuilding the image.
     return {
         "sentry_dsn": os.environ.get("VITE_SENTRY_DSN", "").strip(),
         "supabase_url": os.environ.get("SUPABASE_URL", "").strip().rstrip("/"),
@@ -77,7 +77,7 @@ def public_config() -> dict:
 
 
 # ──────────────────────────────────────────────
-# Serve the compiled SPA (production / HF Spaces)
+# Serve the compiled SPA (production / Render)
 # ──────────────────────────────────────────────
 @app.middleware("http")
 async def revalidate_spa_shell(request, call_next):

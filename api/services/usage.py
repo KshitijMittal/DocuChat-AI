@@ -1,8 +1,8 @@
 """In-memory rolling-window usage tracker for the TPM / RPM / RPD meters.
 
-Single HF container deployment: an in-process dict is sufficient and adds no
-dependencies. For multi-instance deployments, persist the samples to a
-``usage_log`` table (or Redis) so the meters aggregate across replicas.
+Single-container deployment (Render Free): an in-process dict is sufficient
+and adds no dependencies. For multi-instance deployments, persist the samples
+to a ``usage_log`` table (or Redis) so the meters aggregate across replicas.
 
 Every actual Gemini API request is recorded once (RPM and RPD), and tokens are
 added from the provider's ``usage_metadata`` (or an input-token estimate for
