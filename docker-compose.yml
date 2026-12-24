@@ -1,9 +1,10 @@
 version: "3.8"
 
-# Local parity with the Hugging Face Space deployment.
+# Local parity with the Render deployment.
 # A single container runs the FastAPI backend, which also serves the compiled
-# React SPA from / (port 7860, the HF Spaces default; mapped to 8000 locally). The heartbeat is an external ping (see
-# heartbeat/pulse.py or a GitHub Action) hitting /health.
+# React SPA from / (default port 7860, mapped to 8000 locally; Render injects
+# PORT at runtime). Keep-alive is external: UptimeRobot pings /health every
+# 5 minutes in production; heartbeat/pulse.py keeps Supabase awake on a cron.
 
 services:
   docuchat:
