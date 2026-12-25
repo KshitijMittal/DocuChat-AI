@@ -1,7 +1,7 @@
 # UI/UX Brief - DocuChat-AI
 
 This brief covers the interaction model for the DocuChat-AI React SPA. Visual
-tokens and component styling are defined in [`DESIGN.md`](../DESIGN.md), which
+tokens and component styling are defined in [`DESIGN.md`](DESIGN.md), which
 is the source of truth for colors, type, spacing, and motion.
 
 ## 1. Design Principles

@@ -11,9 +11,9 @@ Fusion), and streams Gemini answers with page-level citations.
 
 **Live demo:** https://docuchat-ai-np5s.onrender.com
 
-Product and technical docs live in [`docs/`](docs/): PRD, TRD, App Flow,
-Backend Schema, and UI/UX Brief. Design tokens and rationale are in
-[`DESIGN.md`](DESIGN.md); product context is in [`PRODUCT.md`](PRODUCT.md).
+Product, design, and technical docs live in [`docs/`](docs/): PRD, TRD,
+App Flow, Backend Schema, UI/UX Brief, [Design tokens](docs/DESIGN.md), and
+[Product context](docs/PRODUCT.md).
 
 ## Features
 

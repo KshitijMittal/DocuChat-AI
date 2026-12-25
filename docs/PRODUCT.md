@@ -78,7 +78,7 @@ No logo asset exists. The mark is typographic.
 ## Evidence on Hand
 
 - `docs/PRD.md`, `docs/TRD.md`, `docs/App Flow.md`, `docs/Backend Schema.md`,
-  `docs/UI_UX_Brief.md`, and `DESIGN.md`.
+  `docs/UI_UX_Brief.md`, and `docs/DESIGN.md`.
 - Real data shapes in `frontend/src/lib/types.ts` (`Source.score`, `page_num`,
   `total_pages`, `total_chunks`, `Usage`).
 - No screenshots, no testimonials, no logo files. Future work must not fabricate
